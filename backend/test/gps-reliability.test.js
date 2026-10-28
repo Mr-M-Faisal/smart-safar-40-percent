@@ -141,3 +141,45 @@ test('starting another shift invalidates previous GPS freshness and speed histor
   const accepted=await location({latitude:31.4,longitude:73.07,speed:15});
   assert.equal(accepted.status,200); // legacy clients remain compatible
 });
+
+test('slow database acceptance emits correlated telemetry only after commit', async () => {
+ const {io:createSocket}=require('socket.io-client');
+ const oldEnv=process.env.NODE_ENV,oldFlag=process.env.GPS_DIAGNOSTICS,debug=console.debug;
+ process.env.NODE_ENV='development';process.env.GPS_DIAGNOSTICS='1';
+ const records=[];console.debug=(tag,data)=>{if(tag==='[gps-latency]')records.push(JSON.parse(data));};
+ const socket=createSocket(base,{transports:['websocket'],forceNew:true});
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ let release,entered,pending;const gate=new Promise(resolve=>release=resolve),reached=new Promise(resolve=>entered=resolve);
+ const save=Bus.prototype.save;let intercepted=false;const received=[];
+ const traceId=crypto.randomUUID();
+ socket.on('locationUpdate',update=>{if(update._gpsTrace?.id===traceId)received.push(update);});
+ try {
+  await new Promise((resolve,reject)=>{socket.once('connect',resolve);socket.once('connect_error',reject);setTimeout(()=>reject(Error('socket connection timeout')),10000).unref();});
+  socket.emit('watchBus',String(bus._id));
+  const deadline=Date.now()+3000;
+  while(!io.sockets.adapter.rooms.get('bus:'+bus._id)?.has(socket.id) && Date.now()<deadline)await wait(10);
+  assert.ok(io.sockets.adapter.rooms.get('bus:'+bus._id)?.has(socket.id));
+  Bus.prototype.save=async function(...args){
+   if(!intercepted && String(this._id)===String(bus._id) && this.isModified('lastLocationUpdate')){intercepted=true;entered();await gate;}
+   return save.apply(this,args);
+  };
+  pending=location({latitude:31.418,longitude:73.078,timestamp:Date.now(),accuracy:12,gpsTraceId:traceId});
+  let timer;
+  try {await Promise.race([reached,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('save not reached')),15000))]);}finally{clearTimeout(timer);}
+  await wait(150);assert.equal(received.length,0,'No uncommitted telemetry may be emitted');
+  release();const response=await pending;assert.equal(response.status,200);
+  for(let i=0;i<100&&!received.length;i++)await wait(10);
+  assert.equal(received.length,1);assert.equal(response.data._gpsTrace.id,traceId);
+  assert.equal(received[0].latitude,31.418);
+  const saved=await Bus.findById(bus._id);
+  assert.equal(saved.lastLocationUpdate.toISOString(),received[0].lastLocationUpdate);
+  assert.ok(records.some(row=>row.stage==='mongo_save' && row.durationMs>=150));
+  const stages=records.filter(row=>row.id===traceId);
+  assert.ok(stages.findIndex(row=>row.stage==='committed') < stages.findIndex(row=>row.stage==='socket_emit_start'));
+  console.log('GPS_DIAGNOSTIC_SAMPLE '+JSON.stringify(stages.map(({stage,durationMs,elapsedMs,attempt})=>({stage,durationMs,elapsedMs,attempt}))));
+ }finally{
+  release();if(pending)await pending;Bus.prototype.save=save;socket.disconnect();console.debug=debug;
+  if(oldEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=oldEnv;
+  if(oldFlag===undefined)delete process.env.GPS_DIAGNOSTICS;else process.env.GPS_DIAGNOSTICS=oldFlag;
+ }
+}, {timeout:60000});

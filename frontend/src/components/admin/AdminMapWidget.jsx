@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { gpsMark } from "../../lib/transit/gpsDiagnostics";
 import Link from "../common/SmartLink";
 import { ExternalLink, Map as MapIcon } from "lucide-react";
 import { ClientTransitMap } from "../map/MapShell";
@@ -13,6 +14,7 @@ import { getStopPosition, isValidPosition } from "../../lib/transit/coordinates"
 
 export function AdminMapWidget({ buses = [], stops = [], stopsError = false, stopsLoading = false }) {
   const busPositions = useMemo(() => buses.filter((bus) => bus.status === "active").map((bus) => ({ bus, position: getBusPosition(bus) })).filter((item) => isValidPosition(item.position)), [buses]);
+  useEffect(() => { buses.forEach(bus => gpsMark(bus._gpsTrace?.id, "admin_map_commit")); }, [buses]);
   const mappedStops = useMemo(() => stops.filter((stop) => getStopPosition(stop)), [stops]);
   const allPositions = useMemo(() => [...busPositions.map((item) => item.position), ...mappedStops.map(getStopPosition)], [busPositions, mappedStops]);
 

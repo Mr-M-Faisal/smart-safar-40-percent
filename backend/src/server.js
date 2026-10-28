@@ -7,6 +7,7 @@ const http = require('http');
 const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const connectDB = require('./config/db');
+const { gpsDiagnostics, observePool } = require('./utils/gpsDiagnostics');
 const { activeDriverContext } = require('./services/bookingService');
 
 const app = express();
@@ -31,6 +32,7 @@ app.use(cors(corsOptions));
 // resources and Cache-Control: no-transform responses.
 app.use(compression());
 app.use(express.json({ limit: '2mb' }));
+app.use((req,res,next) => { if (process.env.NODE_ENV === 'development' && process.env.GPS_DIAGNOSTICS === '1') observePool(require('mongoose').connection.getClient()); gpsDiagnostics(req,res,next); });
 
 // Make io accessible inside controllers via req.app.get('io')
 app.set('io', io);

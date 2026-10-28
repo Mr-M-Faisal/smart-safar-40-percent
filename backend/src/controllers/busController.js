@@ -204,17 +204,22 @@ const getBusETA = async (req, res) => {
 //          Geolocation API on the driver's device.
 // @access  Private (driver)
 const updateBusLocation = async (req, res) => {
+  const trace = req.gpsTrace;
+  const measured = (stage,work) => trace ? trace.measure(stage,work) : work();
+  trace?.mark("controller_enter");
   try {
     // Capture once: transaction retries must not turn an old fix into a newer one.
     const fix = parseGpsFix(req.body);
-    const { bus, etaInfo } = await runInTransaction(async (session) => {
-      const driver = await User.findOne({ _id: req.user._id, role: 'driver' }).select('assignedBus').session(session);
-      const bus = await Bus.findById(req.params.id).session(session);
+    trace?.mark("validation_complete");
+    const { bus, etaInfo } = await measured("transaction_total", () => runInTransaction(async (session) => {
+      trace?.attempt();
+      const driver = await measured('driver_query', () => User.findOne({ _id: req.user._id, role: 'driver' }).select('assignedBus').session(session));
+      const bus = await measured('bus_query', () => Bus.findById(req.params.id).session(session));
       if (!bus) throw new ApiError(404, 'Bus not found');
       if (!driver || !sameId(driver.assignedBus, bus._id) || !sameId(bus.driver, driver._id)) {
         throw new ApiError(403, 'Forbidden: this bus is not assigned to you.');
       }
-      const shift = await Shift.findOne({ driver: driver._id, bus: bus._id, status: 'active' }).session(session);
+      const shift = await measured('shift_query', () => Shift.findOne({ driver: driver._id, bus: bus._id, status: 'active' }).session(session));
       if (!shift) throw new ApiError(409, 'Start an active shift before updating location.');
       if (fix.timestamp < shift.startedAt.getTime() ||
           (bus.lastLocationUpdate && fix.timestamp <= bus.lastLocationUpdate.getTime())) {
@@ -224,13 +229,17 @@ const updateBusLocation = async (req, res) => {
       bus.lastLocationUpdate = new Date(fix.timestamp);
       bus.status = 'active';
       if (fix.speed != null) bus.recentSpeeds = [...bus.recentSpeeds, fix.speed].slice(-5);
-      const etaInfo = await calculateNextStopAndETA(bus, { session });
+      const etaInfo = await measured('route_progress_eta', () => calculateNextStopAndETA(bus, { session }));
       // The bus write conflicts with shift end and reassignment. A retry rechecks
       // authorization, the shift and capture order against the committed state.
-      await bus.save({ session });
+      await measured("mongo_save", () => bus.save({ session }));
       return { bus, etaInfo };
-    });
+    }));
+    trace?.mark("committed");
+    const diagnostic = trace ? { _gpsTrace: trace.payload() } : {};
+    trace?.mark('socket_emit_start');
     req.app.get('io').to('bus:' + bus._id).emit('locationUpdate', {
+      ...diagnostic,
       busId: bus._id,
       latitude: bus.currentLocation.latitude,
       longitude: bus.currentLocation.longitude,
@@ -238,7 +247,8 @@ const updateBusLocation = async (req, res) => {
       status: bus.status,
       ...etaInfo,
     });
-    res.status(200).json({ ...bus.toObject(), ...etaInfo });
+    trace?.mark("socket_emit_complete");
+    res.status(200).json({ ...bus.toObject(), ...etaInfo, ...diagnostic });
   } catch (error) {
     sendApiError(res, error, 'Server error updating bus location');
   }

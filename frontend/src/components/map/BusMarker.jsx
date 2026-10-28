@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef } from "react";
+import { traceMarkerPosition } from "../../lib/transit/gpsDiagnostics";
 import { Marker, Popup } from "react-leaflet";
 import { createBusMapIcon } from "./transitMarkerIcons";
 import { freshMapFix, nextMapHeading } from "../../lib/transit/mapHeading";
@@ -10,6 +11,7 @@ function BusMarkerView({ position, bus, onSelect, selected = false, stale = fals
   const history = useRef(null);
   const identity = useRef(null);
   const icon = useMemo(() => createBusMapIcon(), []);
+  useEffect(() => traceMarkerPosition(markerRef.current, position, bus?._gpsTrace), [position, bus?._gpsTrace]);
   const label = bus?.name || bus?.number || bus?.busNumber || "Bus";
   useEffect(() => {
     const id = bus?.id || bus?._id || bus?.busId;
@@ -43,7 +45,7 @@ function BusMarkerView({ position, bus, onSelect, selected = false, stale = fals
   return <Marker ref={markerRef} position={position} title={label} icon={icon} zIndexOffset={selected ? 450 : 300} riseOnHover eventHandlers={{ click: () => onSelect?.(bus) }}><Popup><strong>{label}</strong><p className="mt-1">Map remains north-up. Direction appears when reliable GPS is available.</p></Popup></Marker>;
 }
 export const BusMarker = memo(BusMarkerView, (before, after) =>
-  before.selected === after.selected && before.stale === after.stale && before.onSelect === after.onSelect &&
+  before.bus?._gpsTrace?.id === after.bus?._gpsTrace?.id && before.selected === after.selected && before.stale === after.stale && before.onSelect === after.onSelect &&
   before.position?.[0] === after.position?.[0] && before.position?.[1] === after.position?.[1] &&
   ["id", "_id", "busId", "name", "number", "busNumber", "isSaved", "status", "lastLocationUpdate", "heading", "accuracy", "speed"].every(key => before.bus?.[key] === after.bus?.[key])
 );

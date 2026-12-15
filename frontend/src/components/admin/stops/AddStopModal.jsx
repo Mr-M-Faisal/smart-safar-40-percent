@@ -14,8 +14,8 @@ export function AddStopModal({ isOpen, ...props }) {
   return isOpen ? <AddStopForm {...props} /> : null;
 }
 
-function AddStopForm({ onClose, onCreated, routes }) {
-  const [form, setForm] = useState({ route: "", stopName: "", stopOrder: "", latitude: null, longitude: null });
+function AddStopForm({ onClose, onCreated, routes, initialRouteId }) {
+  const [form, setForm] = useState(() => ({ route: routes.some((route) => route._id === initialRouteId) ? initialRouteId : "", stopName: "", stopOrder: "", latitude: null, longitude: null }));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);

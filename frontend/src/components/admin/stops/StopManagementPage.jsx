@@ -47,8 +47,13 @@ export default function StopManagementPage() {
   const [deletingStop, setDeletingStop] = useState(null);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("action") === "add") {
-      queueMicrotask(() => setIsAddOpen(true));
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") === "add") {
+      queueMicrotask(() => {
+        const routeId = params.get("route");
+        if (routeId) setSelectedRouteId(routeId);
+        setIsAddOpen(true);
+      });
     }
   }, []);
 
@@ -278,7 +283,7 @@ export default function StopManagementPage() {
         />
       </div>
 
-      <AddStopModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onCreated={handleCreated} routes={routes} />
+      <AddStopModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onCreated={handleCreated} routes={routes} initialRouteId={selectedRouteId} />
       <EditStopModal isOpen={Boolean(editingStop)} onClose={() => setEditingStop(null)} onUpdated={handleUpdated} stop={editingStop} routes={routes} />
       <DeleteStopModal isOpen={Boolean(deletingStop)} onClose={() => setDeletingStop(null)} onDeleted={handleDeleted} stop={deletingStop} />
     </PageShell>

@@ -20,6 +20,7 @@ import { StopMarker } from "../map/MapShell";
 import { RoutePolyline } from "../map/MapShell";
 import { MapControls } from "../map/MapShell";
 import { MapViewport } from "../map/MapShell";
+import { useProfileContext } from "../../hooks/useProfileContext";
 import { useLiveBuses } from "../../hooks/useLiveBuses";
 import { useTransitQuery, useTransitQueries, useLiveConnection } from "../../hooks/useTransitQuery";
 import { transitQueries } from "../../lib/query/transitQueries";
@@ -71,6 +72,7 @@ function mergeLiveUpdate(bus, update) {
 }
 
 export default function RouteDetailsPage({ routeId }) {
+  const isAdmin = useProfileContext()?.user?.role === "admin";
   const liveUpdates = useLiveBuses([]);
   const routeQuery = useTransitQuery(transitQueries.route(routeId));
   const stopsQuery = useTransitQuery(transitQueries.stops(routeId));
@@ -107,7 +109,12 @@ export default function RouteDetailsPage({ routeId }) {
       <CacheStatus query={routeQuery} />
       {stopsQuery.isError && <p role="status">Stops could not be refreshed. <button onClick={() => stopsQuery.refetch()}>Retry</button></p>}
 
-      <section className="relative mt-8 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"><ClientTransitMap center={positions[0] || [31.4187, 73.0791]} zoom={13} className="h-[min(62vh,560px)] min-h-[380px] rounded-xl"><MapViewport positions={mapPositions.length ? mapPositions : [[31.4187, 73.0791]]} focusKey={`${routeId}-${stops.length}-${displayedBuses.length}`} /><RoutePolyline positions={positions} color="var(--primary-dark)" />{stops.filter((stop) => stop.latitude != null && stop.longitude != null).map((stop) => <StopMarker key={stop._id} position={[stop.latitude, stop.longitude]} stop={stop} onSelect={setSelectedStop} />)}{displayedBuses.map((bus) => bus.position && <BusMarker key={bus.id} position={bus.position} bus={bus} stale={bus.isSaved} />)}<MapControls onShowAll={(map) => mapPositions.length && map.fitBounds(mapPositions, { padding: [32, 32], maxZoom: 14 })} /></ClientTransitMap><div className="pointer-events-none absolute bottom-5 left-5 z-[400] rounded-xl border border-white/70 bg-white/95 px-4 py-3 shadow-lg backdrop-blur"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary-ink)]">{routeLabel}</p><p className="mt-1 text-sm font-bold text-[var(--foreground)]">{route.routeName}</p><p className="mt-1 text-xs text-[var(--muted)]">{stops.length} stops · {displayedBuses.length} active buses</p></div></section>
+      <section className="relative mt-8 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"><ClientTransitMap zoomControl={false} center={positions[0] || [31.4187, 73.0791]} zoom={13} className="h-[min(62vh,560px)] min-h-[380px] rounded-xl"><MapViewport positions={mapPositions.length ? mapPositions : [[31.4187, 73.0791]]} focusKey={`${routeId}-${stops.length}-${displayedBuses.length}`} /><RoutePolyline positions={positions} color="var(--primary-dark)" />{stops.filter((stop) => stop.latitude != null && stop.longitude != null).map((stop) => <StopMarker key={stop._id} position={[stop.latitude, stop.longitude]} stop={stop} onSelect={setSelectedStop} />)}{displayedBuses.map((bus) => bus.position && <BusMarker key={bus.id} position={bus.position} bus={bus} stale={bus.isSaved} />)}<MapControls onShowAll={(map) => mapPositions.length && map.fitBounds(mapPositions, { padding: [32, 32], maxZoom: 14 })} /></ClientTransitMap><div className="pointer-events-none absolute bottom-5 left-5 z-[400] rounded-xl border border-white/70 bg-white/95 px-4 py-3 shadow-lg backdrop-blur"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary-ink)]">{routeLabel}</p><p className="mt-1 text-sm font-bold text-[var(--foreground)]">{route.routeName}</p><p className="mt-1 text-xs text-[var(--muted)]">{stops.length} stops · {displayedBuses.length} active buses</p></div></section>
+
+      {!stopsQuery.loading && !stopsQuery.isError && positions.length < 2 && <Card className="mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+        <p className="text-sm text-[var(--muted)]">{isAdmin ? "Add at least two ordered stops with map locations to draw this route." : "The route line will appear when its stops are mapped."}</p>
+        {isAdmin && <Link className="text-sm font-semibold text-[var(--primary-ink)] underline" href={`/admin/stops?action=add&route=${encodeURIComponent(routeId)}`}>Add a route stop</Link>}
+      </Card>}
 
       {selectedStop && <Card className="mt-4 p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary-ink)]">Selected stop</p><h2 className="mt-1 text-lg font-bold text-[var(--foreground)]">{selectedStop.stopName}</h2><p className="mt-2 text-sm text-[var(--muted)]">Stop {selectedStop.stopOrder ?? ""} on this route. Arrival information appears when it is available.</p></div><button type="button" onClick={() => setSelectedStop(null)} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--primary-soft)]" aria-label="Close stop information"><X size={17} /></button></div></Card>}
 

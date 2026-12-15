@@ -27,7 +27,7 @@ export function AdminMapWidget({ buses = [], stops = [], stopsError = false, sto
     {!stopsLoading && stopsError && <p role="alert" className="bg-white px-5 py-3 text-sm text-[var(--danger)]">Some route stops could not be loaded. Refresh the dashboard to retry.</p>}
     {mappedStops.length < stops.length && <p role="status" className="bg-white px-5 py-3 text-sm text-[var(--warning)]">Stops without valid coordinates: {stops.length - mappedStops.length}.</p>}
     <div className="admin-map-surface min-h-[320px] w-full flex-1 sm:min-h-[420px]">
-      <ClientTransitMap center={allPositions[0] || [31.4187, 73.0791]} zoom={13} className="h-full w-full">
+      <ClientTransitMap zoomControl={false} center={allPositions[0] || [31.4187, 73.0791]} zoom={13} className="h-full w-full">
         <MapViewport positions={allPositions} />
         {mappedStops.map((stop) => <StopMarker key={String(stop.route) + ":" + String(stop._id)} position={getStopPosition(stop)} stop={stop} />)}
         {busPositions.map(({ bus, position }) => <BusMarker key={bus._id} position={position} bus={bus} />)}

@@ -49,7 +49,7 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
           </p>
         )}
       </div>
-      <ClientTransitMap
+      <ClientTransitMap zoomControl={false}
         center={busPosition || routePositions[0] || [31.4187, 73.0791]}
         zoom={14}
         className="h-[min(60vh,560px)] min-h-80 rounded-xl"

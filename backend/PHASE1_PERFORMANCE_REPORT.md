@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Smart Safar ? Phase 1 performance report
 
 October 13, 2026. Scope: Backend Performance Quick Wins and essential frontend compatibility only. The separately named plan was unavailable; the user explicitly authorized proceeding from the detailed prompt. Phases 2?6 were not started.

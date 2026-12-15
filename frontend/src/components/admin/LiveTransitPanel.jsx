@@ -50,7 +50,7 @@ export function LiveTransitPanel({ buses = [], loading }) {
             <h2 className="text-base font-bold text-[var(--foreground)]">Live Fleet Status</h2>
           </div>
           <p className="mt-0.5 text-xs text-[var(--muted)]">
-            Duty status, GPS freshness and capacity
+            Duty status, GPS freshness and driver assignment
           </p>
         </div>
         <Badge tone={activeCount > 0 ? "success" : "neutral"} className="relative z-10 shrink-0">
@@ -71,11 +71,7 @@ export function LiveTransitPanel({ buses = [], loading }) {
             const busId = bus._id || bus.id;
             const routeName = bus.route?.routeName || bus.routeName || "Unassigned Route";
             const driverName = bus.driver?.name || "No driver assigned";
-            const capacity = bus.capacity || 40;
-            const availableSeats = bus.availableSeats ?? capacity;
-            const occupiedSeats = Math.max(0, capacity - availableSeats);
-            const occupancyPct = Math.round((occupiedSeats / capacity) * 100);
-            const speed = bus.currentLocation?.speed != null ? Math.round(bus.currentLocation.speed) : null;
+            const speed = bus.speed != null ? Math.round(bus.speed) : null;
 
             return (
               <div key={busId} className="py-3.5 first:pt-2 last:pb-1">
@@ -112,29 +108,6 @@ export function LiveTransitPanel({ buses = [], loading }) {
                   </div>
                 </div>
 
-                {/* Capacity & Occupancy Bar */}
-                <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[11px] text-[var(--muted)] mb-1">
-                    <span className="inline-flex items-center gap-1">
-                      <Users size={12} /> Occupancy
-                    </span>
-                    <span key={`${occupiedSeats}-${capacity}`} className="live-transit-value font-medium text-[var(--foreground)]">
-                      {occupiedSeats} / {capacity} seats ({occupancyPct}%)
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-[var(--skeleton)] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        occupancyPct > 85
-                          ? "bg-[var(--danger)]"
-                          : occupancyPct > 60
-                          ? "bg-[var(--warning)]"
-                          : "bg-[var(--primary)]"
-                      }`}
-                      style={{ width: `${Math.min(100, occupancyPct)}%` }}
-                    />
-                  </div>
-                </div>
               </div>
             );
           })}

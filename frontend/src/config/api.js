@@ -9,9 +9,5 @@ export const API_PATHS = {
   routes: "/api/routes",
   stops: "/api/stops",
   buses: "/api/buses",
-  bookings: "/api/bookings",
-  reports: "/api/reports",
-  alerts: "/api/route-alerts",
-  safety: "/api/safety",
   admin: "/api/admin",
 };

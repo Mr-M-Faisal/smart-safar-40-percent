@@ -120,7 +120,7 @@ function Profile({ user }) {
               <Detail icon={Mail} label="Email address" value={profile.email} />
               <Detail icon={Phone} label="Phone number" value={profile.phone || "Not added"} />
               <Detail icon={UserRound} label="Account type" value={accountLabel} />
-              <Detail icon={ShieldCheck} label="Sign-in protection" value={profile.googleConnected ? "Google connected" : "Password protected"} />
+              <Detail icon={ShieldCheck} label="Sign-in protection" value={"Password protected"} />
             </div>
           </section>
 
@@ -133,7 +133,7 @@ function Profile({ user }) {
               <span className="inline-flex items-center gap-2"><LockKeyhole size={16} className="text-[var(--primary-ink)]" />Change password</span><ChevronRight size={17} className="text-[var(--muted)]" />
             </button>
             <div className="mt-3 flex items-start gap-2 rounded-xl bg-[var(--success-soft)] px-3 py-3 text-xs font-medium leading-5 text-[var(--success)]">
-              <CheckCircle2 size={16} className="mt-0.5 shrink-0" />{profile.googleConnected ? "Google sign-in is connected." : "Email and password sign-in is enabled."}
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0" />{"Email and password sign-in is enabled."}
             </div>
             <button type="button" onClick={() => setConfirmLogout(true)} className="profile-logout mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold">
               <LogOut size={16} /> Log out
@@ -144,7 +144,7 @@ function Profile({ user }) {
 
       {dialog === "edit" && <Modal title="Edit profile" onClose={closeDialog}><form className="grid gap-5" onSubmit={saveProfile}><div className="flex items-center gap-4"><ProfileAvatar src={preview} initials={initials} /><label className="profile-photo-action inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-sm font-bold text-[var(--foreground)]"><Camera size={16} />Change photo<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={selectPhoto} /></label></div><p className="-mt-3 text-xs text-[var(--muted)]">JPEG, PNG, or WebP. Maximum 1 MB.</p><Field label="Name"><input value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} className="profile-input" autoComplete="name" /></Field><Field label="Phone"><input value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} className="profile-input" autoComplete="tel" placeholder="Add your phone number" /></Field>{formError && <FormError message={formError} />}<div className="grid grid-cols-2 gap-3"><Button type="button" variant="secondary" onClick={closeDialog} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save changes"}</Button></div></form></Modal>}
       {dialog === "password" && <Modal title="Change password" onClose={closeDialog}><form className="grid gap-4" onSubmit={savePassword}><p className="text-sm leading-6 text-[var(--muted)]">Use your current password to confirm this change.</p><PasswordField label="Current password" value={passwords.currentPassword} visible={showPasswords.current} onChange={(value) => setPasswords((current) => ({ ...current, currentPassword: value }))} onToggle={() => setShowPasswords((current) => ({ ...current, current: !current.current }))} autoComplete="current-password" /><PasswordField label="New password" value={passwords.newPassword} visible={showPasswords.next} onChange={(value) => setPasswords((current) => ({ ...current, newPassword: value }))} onToggle={() => setShowPasswords((current) => ({ ...current, next: !current.next }))} autoComplete="new-password" /><PasswordField label="Confirm new password" value={passwords.confirmPassword} visible={showPasswords.confirm} onChange={(value) => setPasswords((current) => ({ ...current, confirmPassword: value }))} onToggle={() => setShowPasswords((current) => ({ ...current, confirm: !current.confirm }))} autoComplete="new-password" />{formError && <FormError message={formError} />}<div className="grid grid-cols-2 gap-3"><Button type="button" variant="secondary" onClick={closeDialog} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Updating..." : "Change password"}</Button></div></form></Modal>}
-      {confirmLogout && <Modal title="Log out?" onClose={() => setConfirmLogout(false)}><p className="text-sm leading-6 text-[var(--muted)]">You will need to sign in again to manage bookings and trips.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button type="button" variant="secondary" onClick={() => setConfirmLogout(false)}>Cancel</Button><Button type="button" variant="danger" onClick={logout}>Log out</Button></div></Modal>}
+      {confirmLogout && <Modal title="Log out?" onClose={() => setConfirmLogout(false)}><p className="text-sm leading-6 text-[var(--muted)]">You will need to sign in again to manage your account.</p><div className="mt-6 grid grid-cols-2 gap-3"><Button type="button" variant="secondary" onClick={() => setConfirmLogout(false)}>Cancel</Button><Button type="button" variant="danger" onClick={logout}>Log out</Button></div></Modal>}
     </>
   );
 }

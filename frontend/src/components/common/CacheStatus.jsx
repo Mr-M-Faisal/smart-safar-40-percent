@@ -23,7 +23,7 @@ export function CacheStatus({ query }) {
   if (!hasSavedData) return null;
 
   return <p className="cache-safety-notice" role="status">
-    {!online ? "Offline - showing saved information." : "Connection unavailable - showing saved information."}
+    {!online ? "Offline - showing information from this session." : "Connection unavailable - showing information from this session."}
     {query.isError && online && <button type="button" className="ml-2 underline" onClick={() => query.refetch()}>Retry</button>}
   </p>;
 }

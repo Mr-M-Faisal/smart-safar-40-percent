@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # GPS latency diagnosis
 
 Date: October 28, 2026

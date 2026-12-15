@@ -23,9 +23,6 @@ const endShift = async (req, res) => {
       status: bus.status,
       direction: bus.direction,
     });
-    const driverRoom = `driver:${req.user._id}`;
-    io.to(driverRoom).emit('passengerLocationAccessEnded', { reason: 'shift-ended' });
-    io.in(driverRoom).socketsLeave(driverRoom);
     res.status(200).json({ message: 'Shift ended successfully', shift });
   } catch (error) {
     sendApiError(res, error, 'Server error ending shift');

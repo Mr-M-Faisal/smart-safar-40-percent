@@ -5,6 +5,7 @@ function render(authenticated) {
  const exports={};
  const React={createElement:(type,props,...children)=>({type,props:{...props,children}})};
  vm.runInNewContext(code,{exports,React,require:name=>{
+  if(name === "next/navigation") return {usePathname:()=>"/"};
   if(name.includes("SmartLink"))return{__esModule:true,default:"Link"};
   if(name.includes("BrandMark"))return{BrandMark:"BrandMark"};
   if(name.includes("useAuth"))return{useAuth:()=>({isAuthenticated:authenticated})};
@@ -22,7 +23,7 @@ test("public footer has two ordered link groups, one brand and descriptive navig
  assert.equal(nodes.filter(n=>n.type==="BrandMark").length,1);
  assert.equal(nodes.find(n=>n.type==="BrandMark").props.size,30);
  assert.equal(nodes.filter(n=>n.type==="li").length,8);
- assert.deepEqual(nodes.filter(n=>n.props.href).map(n=>n.props.href),["/","/routes","/live-map","/booking","/safety","/about","mailto:help@smarttransit.pk","/my-trips","/login"]);
+ assert.deepEqual(nodes.filter(n=>n.props.href).map(n=>n.props.href),["/","/#features","/#how-it-works","/#download","/routes","/live-map","/about","/#help-centre","/login"]);
 });
 test("authenticated workspaces use their existing role navigation, not guest footer sign-in links",()=>{
  assert.equal(render(true),null);

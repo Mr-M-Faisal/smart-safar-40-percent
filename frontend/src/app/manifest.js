@@ -4,7 +4,7 @@ export default function manifest() {
     short_name: "Smart Safar",
     description: "Smart Public Transit for Faisalabad",
     id: "/",
-    start_url: "/",
+    start_url: "/live-map",
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],

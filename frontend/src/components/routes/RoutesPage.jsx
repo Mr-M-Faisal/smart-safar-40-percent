@@ -26,6 +26,7 @@ export default function RoutesPage() {
   const filteredRoutes = routes.filter((route) => {
     const searchableText = [
       route.routeName,
+      route.routeNumber,
       route.routeCode,
       route.number,
       route.startPoint,

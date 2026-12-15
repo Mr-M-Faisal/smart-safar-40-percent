@@ -7,7 +7,6 @@ const visuals = {
   routes: { asset: "transit-road", position: "64% center" },
   stops: { asset: "transit-stop", position: "70% center" },
   fleet: { asset: "transit-fleet", position: "65% center" },
-  booking: { asset: "transit-tickets", position: "72% center" },
   journey: { asset: "transit-road", position: "65% center" },
   shift: { asset: "transit-road", position: "68% center" },
   driver: { asset: "transit-fleet", position: "65% center" },

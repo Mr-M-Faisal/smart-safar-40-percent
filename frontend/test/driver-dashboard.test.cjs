@@ -44,11 +44,11 @@ test("legacy Shift route delegates to the Next redirect without rendering a page
  await m.link(()=>new vm.SyntheticModule(["redirect"],function(){this.setExport("redirect",url=>{destination=url;throw Error("NEXT_REDIRECT");});}));
  await m.evaluate();assert.throws(()=>m.namespace.default(),/NEXT_REDIRECT/);assert.equal(destination,"/driver/dashboard");
 });
-test("driver sidebar and mobile primary navigation retain Home Route Track Seats",()=>{
+test("driver sidebar and mobile primary navigation retain Phase 1 Home Route Track",()=>{
  const code=source("components/navigation/AppExperience.jsx");
  const block=code.match(/const driver = (\[[\s\S]*?\]);/)[1];
  const items=vm.runInNewContext(block,{House:0,History:0,MapPinned:0,BusFront:0,Ticket:0,ChartNoAxesCombined:0});
- assert.equal(items.map(i=>i.label).join(","),"Home,Route,Track,Seats,Reports");
- assert.match(code,/driver\.slice\(0, 4\)/);assert.match(code,/href="\/reports"/);
+ assert.equal(items.map(i=>i.label).join(","),"Home,Route,Track");
+ assert.ok(!code.includes('href: "/driver/seats"')); assert.ok(!code.includes('href="/reports"'));
  assert.ok(!code.includes('href: "/driver/shift"'));
 });

@@ -1,247 +1,43 @@
-<div align="center">
+﻿# Smart Safar — University Phase 1
 
-# 🚌 Smart Public Transit Tracking System
+This independent university copy retains authentication, routes and stops, fleet and driver management, shift-controlled GPS, live maps, polyline ETA and basic PWA support. Booking, payments, seats, safety links, reports, alerts, Google sign-in, analytics and offline synchronization are excluded.
 
-### Real-time bus tracking for the people of Faisalabad
+This is a scope reduction of the existing Smart Safar application. Branding, themes, maps and responsive components are retained. The repository name suggested for this copy is `Smart-Safar-40-Percent`.
 
-A Progressive Web App (PWA) that shows live vehicle locations, routes and arrival estimates, so commuters spend less time waiting and more time getting where they need to go.
+## Start locally
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-success?style=for-the-badge&logo=vercel)](https://smart-public-transit-tracking-syste.vercel.app)
-![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
-![Socket.IO](https://img.shields.io/badge/Socket.IO-010101?style=for-the-badge&logo=socketdotio&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
-![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)
+Use a maintained Node.js release compatible with Next.js 16. The local verification environment used Node 24; the AWS candidate build targets Node 22.
 
-**Final Year Project, Department of Software Engineering, NUML Faisalabad Campus**
+1. Run `npm ci` in `backend` and `frontend`.
+2. Copy `backend/.env.example` to `backend/.env`. Set a **new**, independent `PHASE1_MONGO_URI`, `PHASE1_DB_NAME=smart_safar_40_percent`, a randomly generated JWT secret of at least 32 characters, and the explicit frontend CORS origin. MongoDB must support transactions (Atlas or a local replica set).
+3. Copy `frontend/.env.example` to `frontend/.env.local`. Use the local backend API and Socket.IO URLs shown there.
+4. Optionally run the guarded demo seed described in [deployment instructions](PHASE_1_DEPLOYMENT.md). It refuses a nonempty database.
+5. Run `npm run dev` in the backend, then in the frontend. Open `http://localhost:3000`.
 
-[Live Demo](https://smart-public-transit-tracking-syste.vercel.app) · [Report a Bug](../../issues) · [Request a Feature](../../issues)
+The backend deliberately does not read the old `MONGO_URI` setting. Never use the original project's database or credentials. No new remote has been configured and nothing has been pushed or deployed.
 
-</div>
+## Architecture and live GPS
 
----
+Next.js / React / Leaflet / PWA -> Express REST + Socket.IO -> Mongoose / independent MongoDB.
 
-## 📑 Table of Contents
+Drivers submit `PATCH /api/buses/:id/location` with a signed JWT during an active assigned shift. The client sends fresh fixes on a five-second cadence. The server validates coordinates, accuracy and capture order, commits the position, computes ETA along the route polyline using smoothed speed, and emits `locationUpdate` to `bus:<id>`. Clients join using `watchBus`, leave using `unwatchBus`, and rejoin after reconnect to recover the latest location. Terminal arrival switches the outbound trip to return automatically. Ending the shift removes the bus from active-service maps.
 
-- [About the Project](#-about-the-project)
-- [The Problem](#-the-problem)
-- [Key Features](#-key-features)
-- [Tech Stack](#-tech-stack)
-- [System Architecture](#-system-architecture)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Variables](#-environment-variables)
-- [Real-Time Events](#-real-time-events)
-- [Deployment](#-deployment)
-- [Roadmap](#-roadmap)
-- [Contributing](#-contributing)
-- [Team](#-team)
-- [License](#-license)
-- [Acknowledgements](#-acknowledgements)
+The six collections are User, Route, Stop, RouteStop, Bus and Shift. Existing field names are retained where they represent the required data; `commuter` is the passenger role.
 
----
+## Verification
 
-## 📖 About the Project
-
-**Smart Public Transit Tracking System** is a real-time public transport tracking platform built for **Faisalabad**. Vehicles broadcast their live GPS position to the server, and the server pushes updates instantly to every connected passenger over WebSockets (Socket.IO). Passengers see buses moving on a live map, with no refresh needed.
-
-Because it is a **PWA**, it installs on any phone straight from the browser, works like a native app, and needs no app store download.
-
-## ❓ The Problem
-
-Commuters in many cities, Faisalabad included, have no reliable way to know:
-
-- Where the bus is right now
-- When it will reach their stop
-- Which route to take
-
-This leads to long, uncertain waits, poor planning and low trust in public transport. This project closes that information gap with live data.
-
-## ✨ Key Features
-
-| Feature | Description |
-| --- | --- |
-| 📍 **Live Vehicle Tracking** | Watch buses move on the map in real time via WebSockets |
-| 🗺️ **Route & Stop Information** | Browse routes, stops and vehicles in one place |
-| ⏱️ **Arrival Estimates** | Know roughly when the next bus will reach your stop |
-| 📱 **Installable PWA** | Add to home screen; responsive on mobile, tablet and desktop |
-| 🚍 **Driver Mode** | Drivers share their live location from a phone |
-| 🛠️ **Admin Panel** | Manage routes, stops, vehicles and users |
-| ⚡ **Low Latency Updates** | Socket.IO pushes changes the moment they happen |
-
-> 🔧 **Note:** Adjust this table to match exactly what is implemented in the project.
-
-## 🧰 Tech Stack
-
-**Frontend**
-- [Next.js](https://nextjs.org/) (React framework)
-- PWA support (service worker + web manifest)
-- Socket.IO Client
-
-**Backend**
-- Node.js
-- Socket.IO (real-time communication)
-- REST API
-
-**Database**
-- MongoDB
-
-**Hosting**
-- Frontend on AWS Amplify [https://main.d1h2a231vh6m10.amplifyapp.com/]
-- Backend on AWS Beanstalk
-
-## 🏗️ System Architecture
-
-```mermaid
-flowchart LR
-    D["🚍 Driver App<br/>(GPS location)"] -- "location updates" --> S["⚙️ Backend<br/>Node.js + Socket.IO"]
-    S <--> DB[("🍃 MongoDB")]
-    S -- "live broadcast" --> P["📱 Passenger PWA<br/>Next.js"]
-    A["🛠️ Admin Panel"] -- "manage routes/stops" --> S
+```text
+frontend: npm test
+frontend: npm run lint
+frontend: npm run build
+backend:  npm run test:unit
+backend:  npm test
 ```
 
-**How it works**
+The full backend suite requires `TEST_MONGO_URI` pointing to a disposable MongoDB replica set on `localhost:27028`. Integration tests reject other hosts/ports and use isolated databases. They must never target a production database.
 
-1. A driver starts a trip and the device shares its GPS coordinates.
-2. The backend receives each update over Socket.IO and stores the latest position in MongoDB.
-3. The server broadcasts the new position to all passengers subscribed to that route.
-4. The passenger's map updates instantly.
+See [compliance and evidence](PHASE_1_40_PERCENT_COMPLIANCE.md), [feature inventory](PHASE_1_FEATURE_INVENTORY.md) and [independent deployment preparation](PHASE_1_DEPLOYMENT.md). Screenshots and local verification artifacts are in `output/phase1` and are intentionally ignored by Git. Real-device installation, road GPS and deployed HTTPS/WSS need separate verification; local simulations do not establish field performance.
 
-## 📂 Project Structure
+## Team
 
-```
-Smart-Public-Transit-Tracking-System/
-├── backend/        # Node.js server, REST API, Socket.IO, MongoDB models
-└── frontend/       # Next.js PWA (passenger, driver and admin interfaces)
-```
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) v18 or later
-- [MongoDB](https://www.mongodb.com/) (local install or a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster)
-- npm or yarn
-- Git
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/hussnain-stack14/Smart-Public-Transit-Tracking-System.git
-cd Smart-Public-Transit-Tracking-System
-```
-
-### 2. Set up the backend
-
-```bash
-cd backend
-npm install
-cp .env.example .env     # then fill in your values
-npm run dev
-```
-
-The backend runs on `http://localhost:5000` by default.
-
-### 3. Set up the frontend
-
-Open a new terminal:
-
-```bash
-cd frontend
-npm install
-cp .env.example .env.local   # then fill in your values
-npm run dev
-```
-
-The app runs on `http://localhost:3000`.
-
-> 🔧 Check the `scripts` section of each `package.json` and adjust the commands above if your script names differ.
-
-## 🔐 Environment Variables
-
-**`backend/.env`**
-
-```env
-PORT=5000
-MONGODB_URI=mongodb://localhost:27017/transit-tracker
-JWT_SECRET=your_secret_key
-CLIENT_URL=http://localhost:3000
-```
-
-**`frontend/.env.local`**
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
-```
-
-> ⚠️ **Never commit real `.env` files.** Make sure they are listed in `.gitignore`.
-
-## 🔌 Real-Time Events
-
-Example Socket.IO event flow (update names to match your code):
-
-| Event | Direction | Purpose |
-| --- | --- | --- |
-| `driver:location` | Driver → Server | Driver sends current GPS coordinates |
-| `bus:update` | Server → Passengers | Broadcasts the updated bus position |
-| `route:subscribe` | Passenger → Server | Passenger starts following a route |
-| `route:unsubscribe` | Passenger → Server | Passenger stops following a route |
-
-## ☁️ Deployment
-
-- **Frontend:** push to GitHub and import the `frontend` folder. Set the environment variables in the Vercel dashboard.
-- **Backend:** deploy the `backend` folder to any Node.js host (Render, Railway, a VPS, etc.). Make sure the host supports **persistent WebSocket connections**; serverless platforms generally do not.
-- **Database:** use MongoDB Atlas and put its connection string in `MONGODB_URI`.
-
-🌐 **Live app:** https://main.d1h2a231vh6m10.amplifyapp.com/
-
-## 🗺️ Roadmap
-
-- [x] Real-time vehicle tracking
-- [x] Installable PWA
-- [ ] Accurate ETA prediction using historical trip data
-- [ ] Push notifications ("Your bus is 5 minutes away")
-- [ ] Urdu language support
-- [ ] Native Android app
-- [ ] Offline route and timetable caching
-- [ ] Analytics dashboard for transit authorities
-- [ ] Crowd level / seat availability reporting
-
-## 🤝 Contributing
-
-Contributions, issues and feature requests are welcome!
-
-1. Fork the project
-2. Create your feature branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m "Add amazing feature"`
-4. Push to the branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-## 👥 Team
-
-| Name | Role | GitHub |
-| --- | --- | --- |
-| **Hussnain ALI** | Full-stack Developer | [@hussnain-stack14](https://github.com/hussnain-stack14) |
-| **Syed Najaf Turab** | Frontend Developer | [@SyedNajaf512](https://github.com/SyedNajaf512) |
-| **Muhammad Faisal** | Cloud engineer | [@Mr-M-Faisal](https://github.com/Mr-M-Faisal) |
-
-**Supervisor:** Miss Hina Zafar
-**Institution:** National University of Modern Languages (NUML), Faisalabad Campus
-
-## 📄 License
-
-Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.
-
-## 🙏 Acknowledgements
-
-- [Next.js](https://nextjs.org/) · [Socket.IO](https://socket.io/) · [MongoDB](https://www.mongodb.com/)
-- Our project supervisor and the faculty of NUML Faisalabad
-- Everyone in Faisalabad who commutes daily and inspired this project
-
----
-
-<div align="center">
-
-⭐ If you found this project useful, please consider giving it a star!
-
-</div>
+Hussnain Ali — Full-stack development; Syed Najaf Turab — Frontend development; Muhammad Faisal — Cloud engineering. Supervisor: Miss Hina Zafar. National University of Modern Languages, Faisalabad Campus.

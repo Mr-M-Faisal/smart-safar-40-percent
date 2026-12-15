@@ -1,4 +1,3 @@
-const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const Shift = require('../models/Shift');
 const generateToken = require('../utils/generateToken');
@@ -6,14 +5,11 @@ const { ApiError, sendApiError } = require('../utils/apiError');
 const { requireObjectBody, validateAccountFields } = require('../utils/accountValidation');
 
 const MAX_PROFILE_IMAGE_BYTES = 1024 * 1024;
-const googleClient = new OAuth2Client();
 
 function publicProfile(user) {
   const profile = user.toObject();
   profile.hasPassword = Boolean(profile.password);
-  profile.googleConnected = Boolean(profile.googleId);
   delete profile.password;
-  delete profile.googleId;
   return profile;
 }
 
@@ -87,57 +83,6 @@ const loginUser = async (req, res) => {
   }
 };
 
-// @route   POST /api/auth/google
-// @access  Public (verified Google identities can only enter commuter accounts)
-const googleLogin = async (req, res) => {
-  try {
-    requireObjectBody(req.body);
-    if (typeof req.body.credential !== 'string' || !req.body.credential) {
-      throw new ApiError(400, 'A Google credential is required.');
-    }
-    if (!process.env.GOOGLE_CLIENT_ID) {
-      throw new ApiError(503, 'Google sign-in is not configured.');
-    }
-
-    let payload;
-    try {
-      const ticket = await googleClient.verifyIdToken({ idToken: req.body.credential, audience: process.env.GOOGLE_CLIENT_ID });
-      payload = ticket.getPayload();
-    } catch {
-      throw new ApiError(401, 'Google could not verify this sign-in. Please try again.');
-    }
-    if (!payload?.sub || !payload.email || payload.email_verified !== true) {
-      throw new ApiError(401, 'A verified Google email address is required.');
-    }
-
-    const email = payload.email.trim().toLowerCase();
-    let user = await User.findOne({ googleId: payload.sub });
-    if (!user) {
-      user = await User.findOne({ email });
-      if (user && user.role !== 'commuter') {
-        throw new ApiError(409, 'This Google email belongs to a driver or administrator account. Use email and password to sign in.');
-      }
-      if (user && user.googleId && user.googleId !== payload.sub) {
-        throw new ApiError(409, 'This email is already connected to another Google account.');
-      }
-      if (user) {
-        user.googleId = payload.sub;
-        await user.save();
-      } else {
-        user = await User.create({ name: payload.name?.trim() || email.split('@')[0], email, googleId: payload.sub, role: 'commuter' });
-      }
-    }
-    if (user.role !== 'commuter') {
-      throw new ApiError(403, 'Google sign-in is available for commuter accounts only.');
-    }
-
-    const token = generateToken(user._id, user.role);
-    res.status(200).json({ _id: user._id, name: user.name, email: user.email, role: user.role, token });
-  } catch (error) {
-    sendApiError(res, error, 'Unable to complete Google sign-in.', 'This Google account is already connected to another passenger.');
-  }
-};
-
 // @route   GET /api/auth/profile
 // @access  Private (current authenticated user, without password)
 const getMe = async (req, res) => {
@@ -185,7 +130,7 @@ const changePassword = async (req, res) => {
     }
     const user = await User.findById(req.user._id);
     if (!user) throw new ApiError(401, 'Not authorized, user no longer exists');
-    if (!user.password) throw new ApiError(400, 'This Google-only account does not have a password to change.');
+    if (!user.password) throw new ApiError(400, 'This account does not have a password.');
     if (!(await user.matchPassword(currentPassword))) throw new ApiError(400, 'Your current password is incorrect.');
     user.password = newPassword;
     await user.save();
@@ -195,4 +140,4 @@ const changePassword = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, loginUser, googleLogin, getMe, updateProfile, changePassword };
+module.exports = { registerUser, loginUser, getMe, updateProfile, changePassword };

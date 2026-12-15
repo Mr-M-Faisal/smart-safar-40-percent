@@ -8,7 +8,7 @@ export function getSocket() {
   if (!socket) {
     socket = io(SOCKET_URL || undefined, { autoConnect: false });
     const watchedBuses = new Set();
-    socket.onAnyOutgoing((event, busId) => { if (event === "watchBus" && busId) watchedBuses.add(String(busId)); });
+    socket.onAnyOutgoing((event, busId) => { if (event === "watchBus" && busId) watchedBuses.add(String(busId)); if (event === "unwatchBus" && busId) watchedBuses.delete(String(busId)); });
     socket.on("connect", () => watchedBuses.forEach((id) => socket.emit("watchBus", id)));
   }
   return socket;

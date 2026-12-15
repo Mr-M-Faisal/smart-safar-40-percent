@@ -6,6 +6,7 @@ import { Button } from "../../common/Button";
 import { routeService } from "../../../services/routeService";
 
 export function EditRouteModal({ isOpen, onClose, onUpdated, route }) {
+  const [routeNumber, setRouteNumber] = useState("");
   const [routeName, setRouteName] = useState("");
   const [startPoint, setStartPoint] = useState("");
   const [endPoint, setEndPoint] = useState("");
@@ -18,6 +19,7 @@ export function EditRouteModal({ isOpen, onClose, onUpdated, route }) {
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
+      setRouteNumber(route.routeNumber || "");
       setRouteName(route.routeName || "");
       setStartPoint(route.startPoint || "");
       setEndPoint(route.endPoint || "");
@@ -45,6 +47,7 @@ export function EditRouteModal({ isOpen, onClose, onUpdated, route }) {
     try {
       const routeId = route._id || route.id;
       const updated = await routeService.update(routeId, {
+        routeNumber: routeNumber.trim(),
         routeName: name,
         startPoint: start,
         endPoint: end,
@@ -97,9 +100,10 @@ export function EditRouteModal({ isOpen, onClose, onUpdated, route }) {
         )}
 
         <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
+          <div><label htmlFor="route-number" className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">Route Number</label><input id="route-number" value={routeNumber} onChange={event => setRouteNumber(event.target.value)} className="field-input text-sm" placeholder="e.g. FSD-01" /></div>
           <div>
             <label htmlFor="edit-route-name" className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">
-              Route Name / Number <span aria-hidden="true" className="text-[var(--danger)]">*</span>
+              Route Name <span aria-hidden="true" className="text-[var(--danger)]">*</span>
             </label>
             <input
               id="edit-route-name"

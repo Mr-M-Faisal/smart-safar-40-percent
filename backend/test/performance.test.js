@@ -104,23 +104,12 @@ test('route list projects geometry out while map opt-in and detail preserve both
   const detail = JSON.parse((await request('/api/routes/route')).body);
   assert.deepEqual(detail.geometry, route.geometry);
 });
-test('bus lists exclude seats at query time; details retain sanitized individual seats', async () => {
-  const bus = { _id: 'bus', busNumber: 'Bus', capacity: 1, availableSeats: 0, direction: 'return',
-    seatMap: [{ label: 'A1', row: 0, column: 0, status: 'booked', booking: 'private-booking-id' }], recentSpeeds: [10] };
-  mock.method(Bus, 'find', (filter) => {
-    assert.deepEqual(filter, { route: 'route' });
-    return { select(value) { assert.equal(value, '-seatMap -recentSpeeds'); return this; }, populate() { return this; }, async lean() {
-      const { seatMap, recentSpeeds, ...summary } = bus; return [summary];
-    } };
-  });
-  mock.method(Bus, 'findById', () => ({ populate() { return this; }, then(resolve) { return Promise.resolve(bus).then(resolve); } }));
-  const list = JSON.parse((await request('/api/buses?route=route')).body);
-  assert.equal(Object.hasOwn(list[0], 'seatMap'), false);
-  assert.equal(list[0].availableSeats, 0);
-  assert.equal(list[0].direction, 'return');
-  const detail = JSON.parse((await request('/api/buses/bus')).body);
-  assert.equal(detail.seatMap[0].status, 'booked');
-  assert.equal(Object.hasOwn(detail.seatMap[0], 'booking'), false);
+test('bus lists omit speed history and keep direction; no seat schema remains', async () => {
+  const bus = { _id: 'bus', busNumber: 'Bus', direction: 'return', recentSpeeds: [10] };
+  mock.method(Bus, 'find', () => ({ select(value) { assert.equal(value, '-recentSpeeds'); return this; }, populate() { return this; }, async lean() { const {recentSpeeds,...summary}=bus; return [summary]; } }));
+  const list = JSON.parse((await request('/api/buses')).body);
+  assert.equal(list[0].direction, 'return'); assert.equal(list[0].recentSpeeds, undefined);
+  for (const field of ['seatMap','availableSeats','capacity','trustScore']) assert.equal(Bus.schema.path(field), undefined);
 });
 test('protected requests re-read current roles, assignments and account existence', async () => {
   let user = { _id: 'driver', role: 'driver', assignedBus: 'first' };

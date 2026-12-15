@@ -47,7 +47,3 @@ export function normalizeBus(bus, eta, routeMap = {}) {
     position: getBusPosition(bus),
   };
 }
-
-export function getOccupancy(bus) {
-  return bus.occupancy || null;
-}

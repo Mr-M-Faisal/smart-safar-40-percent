@@ -12,7 +12,7 @@ const features = [
  { icon: MapPin, title: "Stop information", text: "Find stops along a route and understand where your journey begins and ends." },
  { icon: Radio, title: "Tracking with context", text: "View live GPS positions when available. Last-known locations are identified separately from fresh updates." },
  { icon: Clock3, title: "Arrival estimates", text: "Check estimated arrivals when reliable tracking information is available. Estimates can change with conditions." },
- { icon: Ticket, title: "Supported seat booking", text: "Use seat selection and booking for supported buses and journeys after signing in." },
+ { icon: Ticket, title: "Route information", text: "Explore routes and ordered stops without creating an account." },
 ];
 export default function AboutPage() {
  return <><Navbar /><main className="about-premium"><AboutMotion />
@@ -28,7 +28,7 @@ export default function AboutPage() {
   <section className="about-process" aria-labelledby="about-how"><div className="about-section-heading"><p className="about-eyebrow">How it works</p><h2 id="about-how">From a question to a journey.</h2></div><ol>
    <li><span className="about-step-marker" aria-hidden="true"><Search size={21} /><span>01</span></span><h3>Find your route.</h3><p>Search the available routes or buses for your destination.</p></li>
    <li><span className="about-step-marker" aria-hidden="true"><MapPin size={21} /><span>02</span></span><h3>Explore stops and available bus updates.</h3><p>Review stops, route information and the freshness of any GPS updates.</p></li>
-   <li><span className="about-step-marker" aria-hidden="true"><Navigation size={21} /><span>03</span></span><h3>Plan your journey.</h3><p>Use the information available to choose your route and supported booking options.</p></li>
+   <li><span className="about-step-marker" aria-hidden="true"><Navigation size={21} /><span>03</span></span><h3>Plan your journey.</h3><p>Use the information available to choose your route and the right stop.</p></li>
   </ol></section>
   <section className="about-editorial about-features" aria-labelledby="about-features"><div><p className="about-eyebrow">Useful by design</p><h2 id="about-features">The details that help you get moving.</h2><p>Practical tools, with clear limits when live information is unavailable.</p></div><ul>{features.map(({icon:Icon,title,text})=><li key={title}><Icon size={21} aria-hidden="true" /><div><h3>{title}</h3><p>{text}</p></div></li>)}</ul></section>
   <section className="about-local" aria-labelledby="about-local"><p className="about-eyebrow">Built for Faisalabad</p><h2 id="about-local">A local focus. An honest view of coverage.</h2><p>Smart Safar focuses on public transit information in Faisalabad. Coverage is limited to the routes, stops and buses currently listed on the platform; it does not include every service in the city.</p><p>Tracking depends on available driver GPS updates and network connectivity. The project does not claim an official government or transport authority affiliation.</p></section>

@@ -6,8 +6,8 @@ import { Card } from "../common/Card";
 export function AdminOverviewCards({ overview, loading }) {
   if (loading) {
     return (
-      <div className="admin-overview-grid grid auto-rows-fr grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
+      <div className="admin-overview-grid grid auto-rows-fr grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+        {[1, 2, 3].map((i) => (
           <Card key={i} treatment="stat" className="admin-overview-card h-full p-4 sm:p-5 animate-pulse">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
@@ -25,8 +25,6 @@ export function AdminOverviewCards({ overview, loading }) {
 
   const buses = overview?.buses || { total: 0, active: 0, idle: 0, maintenance: 0 };
   const routesTotal = overview?.routes?.total ?? 0;
-  const bookingsToday = overview?.bookingsToday ?? 0;
-  const openReports = overview?.openReports ?? 0;
 
   const cards = [
     {
@@ -43,24 +41,11 @@ export function AdminOverviewCards({ overview, loading }) {
       icon: RouteIcon,
       tone: "success",
     },
-    {
-      label: "Bookings Today",
-      value: bookingsToday,
-      detail: "Reserved commuter seats",
-      icon: CalendarCheck,
-      tone: "info",
-    },
-    {
-      label: "Open Reports",
-      value: openReports,
-      detail: openReports === 0 ? "All incidents resolved" : "Safety & vehicle alerts",
-      icon: AlertCircle,
-      tone: openReports > 0 ? "warning" : "neutral",
-    },
+    { label: "Active Shifts", value: overview?.activeShifts ?? 0, detail: "Drivers currently on duty", icon: CalendarCheck, tone: "info" },
   ];
 
   return (
-    <div className="admin-overview-grid grid auto-rows-fr grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+    <div className="admin-overview-grid grid auto-rows-fr grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
       {cards.map((card) => {
         const Icon = card.icon;
         return (

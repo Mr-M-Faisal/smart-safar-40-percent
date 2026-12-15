@@ -7,7 +7,6 @@ import { Card } from "../common/Card";
 import { hasFreshTelemetry } from "../../lib/transit/liveTelemetry";
 import { useTelemetryNow } from "../../hooks/useTelemetryNow";
 
-const occupancyTone = { Available: "success", Limited: "warning", Full: "danger" };
 
 export function BusCard({ bus, onSelect, selected = false }) {
   const now = useTelemetryNow();
@@ -16,7 +15,6 @@ export function BusCard({ bus, onSelect, selected = false }) {
   const liveDetails = [
     fresh && bus.eta && { icon: Clock3, label: "ETA", value: bus.eta },
     !bus.isSaved && bus.nextStop && { icon: MapPin, label: "Next", value: bus.nextStop },
-    !bus.isSaved && (bus.occupancy || bus.availableSeats != null) && { icon: Users, label: "Seats", value: bus.occupancy || `${bus.availableSeats} available`, tone: occupancyTone[bus.occupancy] || "neutral" },
   ].filter(Boolean);
 
   const content = <>

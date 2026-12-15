@@ -15,7 +15,7 @@ export function DriverStatusCard({ minimal = false, compact = false, onRefresh, 
     // Expire old telemetry even when the connection stops delivering updates.
     const update = () => setNow(Date.now());
     const initial = window.setTimeout(update, 0);
-    const timer = window.setInterval(update, 15000);
+    const timer = window.setInterval(update, 1000);
     return () => { window.clearTimeout(initial); window.clearInterval(timer); };
   }, []);
   const display = driverDisplay({ bus, eta, shiftActive, gpsStatus, errors, now });

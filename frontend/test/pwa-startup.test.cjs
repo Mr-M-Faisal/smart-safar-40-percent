@@ -45,11 +45,14 @@ test("reduced motion has a brief static state and skip finishes immediately", as
   const { api, delay } = await launch({ reduced: true }); api.subscribeLaunch(() => {});
   assert.equal(delay(), 160); api.finishLaunch(); assert.equal(api.launchSnapshot(), false);
 });
-test("Flight keys ignore volatile request hashes but isolate router trees and HTML", () => {
-  const context = vm.createContext({ URL, Request, Response, self: { addEventListener() {}, location: { origin: "https://safar.test" } } });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../public/service-worker.js"), "utf8"), context);
-  const key = (hash, tree) => context.normalizedCacheRequest(new Request("https://safar.test/routes?_rsc=" + hash, { headers: { RSC: "1", "Next-Router-State-Tree": tree } })).url;
-  assert.equal(key("a", "home"), key("b", "home"));
-  assert.notEqual(key("a", "home"), key("a", "booking"));
-  assert.notEqual(key("a", "home"), context.normalizedCacheRequest(new Request("https://safar.test/routes")).url);
+test("basic service worker installs without data caches or synchronization", () => {
+ const handlers = {};
+ const context = vm.createContext({ self: { addEventListener(name, fn) { handlers[name] = fn; } } });
+ vm.runInContext(fs.readFileSync(path.join(__dirname, "../public/service-worker.js"), "utf8"), context);
+ assert.equal(typeof handlers.install, "function");
+ assert.equal(typeof handlers.activate, "function");
+ assert.equal(typeof handlers.fetch, "function");
+ assert.equal(handlers.sync, undefined);
+ const manifest = fs.readFileSync(path.join(__dirname, "../src/app/manifest.js"), "utf8");
+ assert.match(manifest, /start_url: "\/live-map"/);
 });

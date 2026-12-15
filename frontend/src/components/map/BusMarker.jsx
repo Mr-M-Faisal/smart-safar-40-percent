@@ -38,7 +38,7 @@ function BusMarkerView({ position, bus, onSelect, selected = false, stale = fals
       if (element) element.title = `${label}: ${description}`;
     };
     update();
-    const timer = setInterval(update, 15000);
+    const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [position, bus, selected, stale, label]);
   if (!position) return null;

@@ -6,20 +6,22 @@ async function load(file, deps = {}, globals = {}) {
   await mod.evaluate(); return mod.namespace;
 }
 async function setup({ enabled = true, now = () => Date.now(), upload = async () => ({ _id: "bus", lastLocationUpdate: new Date().toISOString() }) } = {}) {
-  const ClockDate = class extends Date { static now() { return now(); } };
+  let offset = 0;
+  const ClockDate = class extends Date { static now() { return now() + offset; } };
   const model = await load("lib/transit/driverGps.js", {}, { Date: ClockDate });
   const diagnostics = await load("lib/transit/gpsDiagnostics.js", {}, { process: { env: { NODE_ENV: "test" } }, performance });
+  let cadence;
   let effect, success, failure, cleanup, watches = 0, clears = 0, retries = 0, signal;
   const calls = [], states = [], updates = [], events = {};
-  const window = { isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
-  const navigator = { onLine: true, geolocation: { watchPosition: (ok, fail) => { watches++; success = ok; failure = fail; return 7; }, clearWatch: () => clears++ } };
+  const window = { setInterval: (fn, ms) => { assert.equal(ms, 5000); cadence = fn; return 1; }, clearInterval: () => { cadence = null; }, isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
+  const navigator = { onLine: true, geolocation: { getCurrentPosition: () => {}, watchPosition: (ok, fail) => { watches++; success = ok; failure = fail; return 7; }, clearWatch: () => clears++ } };
   const document = { visibilityState: "visible", addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
   let stateIndex = 0;
   const react = { useState: initial => { const index = stateIndex++; return [typeof initial === "function" ? initial() : initial, () => { if (index === 0) retries++; }]; }, useEffect: fn => effect = fn };
   const hook = await load("hooks/useDriverLocation.js", { react, "../lib/transit/gpsDiagnostics": diagnostics, "../lib/transit/driverGps": model, "../services/busService": { busService: { updateLocation: async (...args) => { calls.push(args); signal = args[2].signal; return upload(); } } } }, { window, navigator, document, Date: ClockDate });
   hook.useDriverLocation({ bus: { _id: "bus" }, enabled, onUpdate: value => updates.push(value), onStatusChange: state => states.push(state) });
   cleanup = effect(); await Promise.resolve();
-  return { calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
+  return { tick: async () => { offset += 5000; cadence?.(); await new Promise(resolve=>setImmediate(resolve)); }, calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
 }
 const fix = () => ({ timestamp: Date.now(), coords: { latitude: 31.4, longitude: 73.1, accuracy: 12, speed: 5 } });
 test("one watcher, confirmed uploads, units, and cleanup", async () => {
@@ -78,7 +80,7 @@ test("out-of-order rejection does not revoke the shift or permanently halt GPS",
   const rig=await setup({upload:async()=>{ if(rejected) {rejected=false;throw {response:{status:422}};} return {_id:"bus"}; }});
   const first=fix(); first.timestamp-=1000; await rig.success(first);
   assert.notEqual(rig.states.at(-1),"access-ended");
-  await rig.success(fix()); assert.equal(rig.calls.length,2); assert.equal(rig.states.at(-1),"sharing");
+  await rig.success(fix()); await rig.tick(); assert.equal(rig.calls.length,2); assert.equal(rig.states.at(-1),"sharing");
   rig.cleanup();
 });
 
@@ -90,8 +92,8 @@ test("slow upload retains the latest valid fix instead of waiting for another GP
  await rig.success({...fix(),timestamp:timestamp+1000});
  await rig.success({...fix(),timestamp:timestamp+2000});
  assert.equal(rig.calls.length,1);
- release({_id:"bus"});await first;await new Promise(resolve=>setImmediate(resolve));
- assert.equal(rig.calls.length,2,"newest fix must upload immediately when the slot frees");
+ release({_id:"bus"});await first;await rig.tick();
+ assert.equal(rig.calls.length,2,"newest fix must upload at the next cadence after the slot frees");
  assert.equal(rig.calls[1][1].timestamp,timestamp+2000);
  rig.cleanup();
 });
@@ -114,14 +116,14 @@ test("pending fix is revalidated after a slow request; invalid accuracy never re
  const first=rig.success({...fix(),timestamp:t});await rig.success(newest);
  await rig.success({...fix(),timestamp:t+2000,coords:{...fix().coords,accuracy:200}});
  newest.coords.accuracy=200; // Simulate a no-longer-usable slot at drain time.
- release({_id:"bus"});await first;assert.equal(rig.calls.length,1);rig.cleanup();
+ release({_id:"bus"});await first;await rig.tick();assert.equal(rig.calls.length,1);rig.cleanup();
 });
 test("out-of-order callbacks cannot replace a newer pending fix and failed fixes are not retried",async()=>{
  let release,count=0;
  const rig=await setup({upload:()=>++count===1?new Promise((_,reject)=>release=()=>reject({response:{status:503}})):Promise.resolve({_id:"bus"})});
  const t=Date.now()-4000,first=rig.success({...fix(),timestamp:t});
  await rig.success({...fix(),timestamp:t+2000});await rig.success({...fix(),timestamp:t+1000});
- release();await first;assert.equal(rig.calls.length,2);assert.equal(rig.calls[1][1].timestamp,t+2000);rig.cleanup();
+ release();await first;await rig.tick();assert.equal(rig.calls.length,2);assert.equal(rig.calls[1][1].timestamp,t+2000);rig.cleanup();
 });
 
 test("a pending capture that expires while HTTP is slow is never uploaded",async()=>{

@@ -4,11 +4,11 @@ const cors = require('cors');
 const compression = require('compression');
 const { createOriginPolicy } = require('./config/cors');
 const http = require('http');
-const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const connectDB = require('./config/db');
 const { gpsDiagnostics, observePool } = require('./utils/gpsDiagnostics');
-const { activeDriverContext } = require('./services/bookingService');
+const Bus = require('./models/Bus');
+const { calculateNextStopAndETA } = require('./controllers/busController');
 
 const app = express();
 const server = http.createServer(app);
@@ -45,53 +45,26 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/routes', require('./routes/routeRoutes'));
 app.use('/api/stops', require('./routes/stopRoutes'));
 app.use('/api/buses', require('./routes/busRoutes'));
-app.use('/api/bookings', require('./routes/bookingRoutes'));
-app.use('/api/reports', require('./routes/reportRoutes'));
-app.use('/api/route-alerts', require('./routes/routeAlertRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
-app.use('/api/safety', require('./routes/safetyRoutes'));
 
 io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
 
-  socket.on('watchBus', (busId) => {
-    socket.join(`bus:${busId}`);
-  });
-
-  socket.on('watchDriverBookings', async (payload = {}, acknowledge) => {
+  socket.on('watchBus', async (busId, acknowledge) => {
+    if (typeof busId !== 'string' || !/^[a-f0-9]{24}$/i.test(busId)) return;
+    await socket.join(`bus:${busId}`);
     try {
-      const suppliedToken =
-        typeof payload.token === 'string' ? payload.token : socket.handshake.auth?.token;
-      const token = suppliedToken?.replace(/^Bearer\s+/i, '');
-      if (!token) throw new Error('Missing token.');
-
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const { driver, bus } = await activeDriverContext(decoded.id);
-      const room = `driver:${driver._id}`;
-
-      if (socket.data.driverBookingRoom) {
-        await socket.leave(socket.data.driverBookingRoom);
-      }
-      await socket.join(room);
-      socket.data.driverBookingRoom = room;
-
-      if (typeof acknowledge === 'function') {
-        acknowledge({ ok: true, busId: bus._id.toString() });
-      }
-    } catch (_error) {
-      if (typeof acknowledge === 'function') {
-        acknowledge({ ok: false, message: 'Driver authentication and an active shift are required.' });
-      }
-    }
+      const bus = await Bus.findById(busId);
+      if (bus) socket.emit('locationUpdate', {
+        busId: bus._id, latitude: bus.currentLocation?.latitude,
+        longitude: bus.currentLocation?.longitude, lastLocationUpdate: bus.lastLocationUpdate,
+        status: bus.status, speed: bus.speed, heading: bus.heading,
+        ...await calculateNextStopAndETA(bus, { advance: false }),
+      });
+      if (typeof acknowledge === 'function') acknowledge({ ok: Boolean(bus) });
+    } catch { if (typeof acknowledge === 'function') acknowledge({ ok: false }); }
   });
-
-  socket.on('unwatchDriverBookings', async (acknowledge) => {
-    if (socket.data.driverBookingRoom) {
-      await socket.leave(socket.data.driverBookingRoom);
-      delete socket.data.driverBookingRoom;
-    }
-    if (typeof acknowledge === 'function') acknowledge({ ok: true });
-  });
+  socket.on('unwatchBus', (busId) => { if (typeof busId === 'string') socket.leave(`bus:${busId}`); });
 
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
@@ -101,6 +74,7 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('Set a new JWT_SECRET of at least 32 characters.');
   await connectDB();
 
   server.listen(PORT, () => {
@@ -108,7 +82,7 @@ const startServer = async () => {
   });
 };
 
-if (require.main === module) startServer();
+if (require.main === module) startServer().catch(error => { console.error(error.message); process.exitCode = 1; });
 
 // Tests can use the actual app and Socket.IO server with an isolated database.
 module.exports = { app, server, io, startServer };

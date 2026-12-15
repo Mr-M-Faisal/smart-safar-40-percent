@@ -1,12 +1,12 @@
 const Bus = require('../models/Bus');
-const Booking = require('../models/Booking');
-const { parseSeatLayout, normalizeSeatSections, buildSectionSeatMap, seatCount } = require('./seatService');
+const Route = require('../models/Route');
+const Shift = require('../models/Shift');
 const User = require('../models/User');
 const { ApiError } = require('../utils/apiError');
 const { assertObjectId, requireObjectBody } = require('../utils/accountValidation');
 const { runInTransaction } = require('./transactionService');
 
-const BUS_FIELDS = ['busNumber', 'route', 'driver', 'capacity', 'availableSeats', 'currentLocation', 'lastLocationUpdate', 'status', 'trustScore', 'currentStopIndex', 'recentSpeeds', 'seatLayout', 'gentsSeats', 'ladiesSeats'];
+const BUS_FIELDS = ['busNumber', 'route', 'driver'];
 
 function busUpdates(body) {
   requireObjectBody(body);
@@ -48,14 +48,12 @@ async function setDriver(bus, driverId, session) {
 
 async function createFleetBus(body) {
   const values = busUpdates(body);
-  const { busNumber, route, capacity, driver, seatLayout, gentsSeats, ladiesSeats, ...busValues } = values;
-  if (!busNumber || !route || capacity == null) throw new ApiError(400, 'busNumber, route, and capacity are required');
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) throw new ApiError(400, 'Capacity must be a whole number between 1 and 100.');
+  const { busNumber, route, driver } = values;
+  if (typeof busNumber !== 'string' || !busNumber.trim() || !route) throw new ApiError(400, 'busNumber and route are required');
   assertObjectId(route, 'Route ID');
-  const seatSections = normalizeSeatSections({ gentsSeats, ladiesSeats }, capacity);
-  const seatMap = seatLayout ? parseSeatLayout(seatLayout, capacity, seatSections) : seatSections ? buildSectionSeatMap(seatSections) : [];
   return runInTransaction(async (session) => {
-    const bus = new Bus({ ...busValues, busNumber, route, capacity, availableSeats: capacity, seatSections: seatSections || undefined, seatMap });
+    if (!await Route.exists({ _id: route, isActive: true }).session(session)) throw new ApiError(400, 'Select an active route.');
+    const bus = new Bus({ busNumber: busNumber.trim(), route });
     await setDriver(bus, driver === undefined || driver === '' ? null : driver, session);
     await bus.save({ session });
     return bus;
@@ -68,37 +66,12 @@ async function updateFleetBus(id, body) {
   return runInTransaction(async (session) => {
     const bus = await Bus.findById(id).session(session);
     if (!bus) throw new ApiError(404, 'Bus not found.');
-    const { driver, seatLayout, gentsSeats, ladiesSeats, ...fields } = updates;
-    const nextCapacity = Object.hasOwn(fields, 'capacity') ? fields.capacity : bus.capacity;
-    if (!Number.isInteger(nextCapacity) || nextCapacity < 1 || nextCapacity > 100) throw new ApiError(400, 'Capacity must be a whole number between 1 and 100.');
-    const requestedSections = normalizeSeatSections({ gentsSeats, ladiesSeats }, nextCapacity);
-    if (seatLayout !== undefined || requestedSections) {
-      const requestedMap = seatLayout !== undefined ? parseSeatLayout(seatLayout, nextCapacity, requestedSections) : buildSectionSeatMap(requestedSections);
-      const existing = (bus.seatMap || []).map((seat) => `${seat.label}:${seat.row}:${seat.column}:${seat.section || 'general'}`).join('|');
-      const requested = requestedMap.map((seat) => `${seat.label}:${seat.row}:${seat.column}:${seat.section}`).join('|');
-      if (existing !== requested) {
-        const activeBookings = await Booking.countDocuments({ bus: bus._id, status: 'confirmed' }).session(session);
-        if (activeBookings || bus.availableSeats !== bus.capacity || bus.seatMap?.some((seat) => seat.status !== 'available')) {
-          throw new ApiError(409, 'Seat layout can only change when all seats are free and no confirmed bookings remain.');
-        }
-        bus.seatMap = requestedMap;
-      }
-      if (requestedSections) bus.seatSections = requestedSections;
+    const { driver, ...fields } = updates;
+    if (fields.route !== undefined) {
+      assertObjectId(fields.route, 'Route ID');
+      if (!await Route.exists({ _id: fields.route, isActive: true }).session(session)) throw new ApiError(400, 'Select an active route.');
     }
-    if (bus.seatMap?.length) {
-      if (nextCapacity !== bus.seatMap.length) throw new ApiError(400, 'Capacity must match the configured seat layout.');
-      if (Object.hasOwn(fields, 'availableSeats') && fields.availableSeats !== seatCount(bus)) {
-        throw new ApiError(409, 'Available seats are derived from the individual seat map.');
-      }
-      fields.availableSeats = seatCount(bus);
-    } else {
-      const nextAvailable = Object.hasOwn(fields, 'availableSeats') ? fields.availableSeats : bus.availableSeats;
-      if (!Number.isInteger(nextAvailable) || nextAvailable < 0 || nextAvailable > nextCapacity) throw new ApiError(400, 'Available seats must be a whole number within capacity.');
-      if (Object.hasOwn(fields, 'capacity') || Object.hasOwn(fields, 'availableSeats')) {
-        const activeBookings = await Booking.countDocuments({ bus: bus._id, status: 'confirmed' }).session(session);
-        if (nextAvailable > nextCapacity - activeBookings) throw new ApiError(409, 'Available seats cannot include confirmed bookings.');
-      }
-    }
+    if ((Object.hasOwn(updates, 'driver') || Object.hasOwn(fields, 'route')) && await Shift.exists({ bus: bus._id, status: 'active' }).session(session)) throw new ApiError(409, 'End the active shift before changing assignments.');
     bus.set(fields);
     if (Object.hasOwn(updates, 'driver')) await setDriver(bus, driver === '' ? null : driver, session);
     await bus.save({ session });
@@ -110,6 +83,7 @@ async function deleteFleetBus(id) {
   return runInTransaction(async (session) => {
     const bus = await Bus.findById(id).select('_id').session(session);
     if (!bus) throw new ApiError(404, 'Bus not found.');
+    if (await Shift.exists({ bus: bus._id, status: 'active' }).session(session)) throw new ApiError(409, 'End the active shift before deleting the bus.');
     await User.updateMany({ assignedBus: bus._id }, { $set: { assignedBus: null } }, { session });
     await Bus.deleteOne({ _id: bus._id }, { session });
   });
@@ -120,6 +94,7 @@ async function removeDriver(id) {
   return runInTransaction(async (session) => {
     const driver = await User.findOne({ _id: id, role: 'driver' }).select('_id').session(session);
     if (!driver) throw new ApiError(404, 'Driver not found.');
+    if (await Shift.exists({ driver: driver._id, status: 'active' }).session(session)) throw new ApiError(409, 'End the active shift before deleting the driver.');
     const buses = await Bus.find({ driver: driver._id }).select('_id').session(session);
     if (buses.length) {
       await User.updateMany({ assignedBus: { $in: buses.map((bus) => bus._id) } }, { $set: { assignedBus: null } }, { session });

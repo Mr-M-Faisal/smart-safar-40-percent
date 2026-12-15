@@ -8,6 +8,7 @@ const shiftSchema = new mongoose.Schema(
     startedAt: { type: Date, default: Date.now, required: true },
     endedAt: { type: Date, default: null },
     status: { type: String, enum: ['active', 'completed'], default: 'active', required: true },
+    direction: { type: String, enum: ['outbound', 'return'], default: 'outbound' },
     startDirection: { type: String, enum: ['outbound', 'return'], required: true },
   },
   { timestamps: true }

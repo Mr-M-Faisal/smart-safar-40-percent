@@ -1,0 +1,25 @@
+# CodeBuild package stage for the independent backend pipeline.
+# Run the integration suite against a disposable replica set before release approval.
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - cd backend
+      - npm ci
+  build:
+    commands:
+      - npm run test:unit
+      - node --check src/server.js
+  post_build:
+    commands:
+      - cd ..
+artifacts:
+  base-directory: backend
+  files:
+    - package.json
+    - package-lock.json
+    - Procfile
+    - src/**/*
+    - .platform/**/*

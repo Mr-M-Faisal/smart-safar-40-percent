@@ -54,7 +54,7 @@ function normalizeBus(bus, eta, route) {
     ...bus,
     id: getId(bus),
     number: bus.busNumber || bus.number || "Transit bus",
-    route: route.routeCode || route.number || "Route",
+    route: route.routeNumber || route.routeCode || route.number || "Route",
     routeName: route.routeName,
     status: bus.status === "active" ? "Active" : bus.status || "Status unavailable",
     eta: getEtaLabel(eta) || bus.eta || null,
@@ -75,19 +75,16 @@ export default function RouteDetailsPage({ routeId }) {
   const routeQuery = useTransitQuery(transitQueries.route(routeId));
   const stopsQuery = useTransitQuery(transitQueries.stops(routeId));
   const busesQuery = useTransitQuery(transitQueries.buses({ route: routeId }));
-  const alertsQuery = useTransitQuery(transitQueries.routeAlerts(routeId));
   const etaQueries = useTransitQueries((busesQuery.data || []).map((bus) => transitQueries.eta(getId(bus))));
   const online = useOnline();
   const connected = useLiveConnection();
   const route = routeQuery.data;
   const stops = stopsQuery.data || [];
   const buses = route && online && !busesQuery.isError ? (busesQuery.data || []).map((bus, index) => ({ ...normalizeBus(bus, !etaQueries[index]?.isStale ? etaQueries[index]?.data : null, route), isSaved: !connected || busesQuery.isStale })) : [];
-  const alerts = online && !alertsQuery.isError ? alertsQuery.data || [] : [];
-  const alertError = online && alertsQuery.isError;
   const [selectedStop, setSelectedStop] = useState(null);
   const loading = routeQuery.loading;
   const error = routeQuery.error?.response?.status === 404 ? "not-found" : !route && routeQuery.isError ? (!online ? "offline" : "error") : null;
-  const loadRoute = () => { routeQuery.refetch(); stopsQuery.refetch(); busesQuery.refetch(); alertsQuery.refetch(); };
+  const loadRoute = () => { routeQuery.refetch(); stopsQuery.refetch(); busesQuery.refetch(); };
 
   const displayedBuses = (() => {
     const updatesById = new Map(liveUpdates.map((update) => [getId(update), update]));
@@ -98,19 +95,17 @@ export default function RouteDetailsPage({ routeId }) {
   const positions = getRouteGeometry(route).length > 1 ? getRouteGeometry(route) : stopPositions;
   const busPositions = displayedBuses.map((bus) => bus.position).filter(Boolean);
   const mapPositions = [...positions, ...busPositions];
-  const routeLabel = route?.routeCode || route?.number || "Route";
+  const routeLabel = route?.routeNumber || route?.routeCode || route?.number || "Route";
 
   if (loading && !route) return <div className="min-h-screen bg-[var(--background)]"><Navbar /><main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><RouteDetailsSkeleton /></main><Footer /></div>;
   if (error === "not-found") return <NotFoundState />;
   if (error === "offline") return <OfflineRouteState />;
   if (error || !route) return <RouteErrorState onRetry={loadRoute} />;
 
-  return <div className="min-h-screen overflow-x-hidden bg-[var(--background)]"><Navbar /><main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"><div><Link href="/routes" aria-label="Back to routes" className="inline-grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] bg-white text-[var(--primary-ink)] hover:border-[var(--primary)]"><ArrowLeft size={19} /></Link></div><header className="mt-6 flex flex-col justify-between gap-6 lg:flex-row lg:items-end"><div><div className="flex items-center gap-3"><span className="grid min-h-11 min-w-11 place-items-center rounded-xl bg-[var(--primary-soft)] px-2 text-sm font-bold text-[var(--primary-ink)]">{routeLabel}</span><Badge tone={route.isActive ? "success" : "danger"}>{route.isActive ? "Active" : "Not operating"}</Badge></div><h1 className="mt-4 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">{route.routeName}</h1><p className="mt-2 flex items-center gap-2 text-base text-[var(--muted)]"><MapPin size={17} className="text-[var(--primary-ink)]" /> {route.startPoint} <ArrowRight size={15} /> {route.endPoint}</p></div><div className="flex flex-col gap-3 sm:flex-row"><Link href={`/booking?route=${encodeURIComponent(route._id || routeId)}`} className="commuter-only-action inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-contrast)] transition hover:bg-[var(--primary-dark)]"><Ticket size={16} /> Book Ticket</Link><Link href={`/live-map?route=${routeId}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-contrast)] transition hover:bg-[var(--primary-dark)]"><BusFront size={16} /> View live buses</Link><Link href={`/live-map?route=${routeId}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-white px-5 text-sm font-semibold text-[var(--foreground)] transition hover:border-[var(--primary)] hover:text-[var(--primary-ink)]"><RouteIcon size={16} /> Track route</Link></div></header>
+  return <div className="min-h-screen overflow-x-hidden bg-[var(--background)]"><Navbar /><main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"><div><Link href="/routes" aria-label="Back to routes" className="inline-grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] bg-white text-[var(--primary-ink)] hover:border-[var(--primary)]"><ArrowLeft size={19} /></Link></div><header className="mt-6 flex flex-col justify-between gap-6 lg:flex-row lg:items-end"><div><div className="flex items-center gap-3"><span className="grid min-h-11 min-w-11 place-items-center rounded-xl bg-[var(--primary-soft)] px-2 text-sm font-bold text-[var(--primary-ink)]">{routeLabel}</span><Badge tone={route.isActive ? "success" : "danger"}>{route.isActive ? "Active" : "Not operating"}</Badge></div><h1 className="mt-4 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">{route.routeName}</h1><p className="mt-2 flex items-center gap-2 text-base text-[var(--muted)]"><MapPin size={17} className="text-[var(--primary-ink)]" /> {route.startPoint} <ArrowRight size={15} /> {route.endPoint}</p></div><div className="flex flex-col gap-3 sm:flex-row"><Link href={`/live-map?route=${routeId}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-contrast)] transition hover:bg-[var(--primary-dark)]"><BusFront size={16} /> View live buses</Link><Link href={`/live-map?route=${routeId}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-white px-5 text-sm font-semibold text-[var(--foreground)] transition hover:border-[var(--primary)] hover:text-[var(--primary-ink)]"><RouteIcon size={16} /> Track route</Link></div></header>
 
       <CacheStatus query={routeQuery} />
       {stopsQuery.isError && <p role="status">Stops could not be refreshed. <button onClick={() => stopsQuery.refetch()}>Retry</button></p>}
-      {alertError && <Card className="mt-6 border-[#efcaca] bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">Route alerts could not be loaded. Please try again.</Card>}
-      {alerts.length > 0 && <section className="mt-6 grid gap-3">{alerts.map((alert) => <Card key={alert._id || alert.id} className="border-[#f0d7aa] bg-[var(--warning-soft)] p-4"><div className="flex gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--warning-soft)] text-[var(--warning)]"><AlertTriangle size={17} /></span><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--warning)]">Current route alert</p><p className="mt-1 text-sm leading-6 text-[var(--warning)]">{alert.message}</p></div></div></Card>)}</section>}
 
       <section className="relative mt-8 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"><ClientTransitMap center={positions[0] || [31.4187, 73.0791]} zoom={13} className="h-[min(62vh,560px)] min-h-[380px] rounded-xl"><MapViewport positions={mapPositions.length ? mapPositions : [[31.4187, 73.0791]]} focusKey={`${routeId}-${stops.length}-${displayedBuses.length}`} /><RoutePolyline positions={positions} color="var(--primary-dark)" />{stops.filter((stop) => stop.latitude != null && stop.longitude != null).map((stop) => <StopMarker key={stop._id} position={[stop.latitude, stop.longitude]} stop={stop} onSelect={setSelectedStop} />)}{displayedBuses.map((bus) => bus.position && <BusMarker key={bus.id} position={bus.position} bus={bus} stale={bus.isSaved} />)}<MapControls onShowAll={(map) => mapPositions.length && map.fitBounds(mapPositions, { padding: [32, 32], maxZoom: 14 })} /></ClientTransitMap><div className="pointer-events-none absolute bottom-5 left-5 z-[400] rounded-xl border border-white/70 bg-white/95 px-4 py-3 shadow-lg backdrop-blur"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary-ink)]">{routeLabel}</p><p className="mt-1 text-sm font-bold text-[var(--foreground)]">{route.routeName}</p><p className="mt-1 text-xs text-[var(--muted)]">{stops.length} stops · {displayedBuses.length} active buses</p></div></section>
 
@@ -127,7 +122,7 @@ function NotFoundState() {
 }
 
 function OfflineRouteState() {
-  return <div className="min-h-screen bg-[var(--background)]"><Navbar /><main className="mx-auto grid min-h-[60vh] max-w-7xl place-items-center px-4 py-16 sm:px-6 lg:px-8"><Card className="max-w-lg p-8 text-center"><h1 className="text-2xl font-bold text-[var(--foreground)]">No saved route yet</h1><p className="mt-2 text-sm leading-6 text-[var(--muted)]">Connect to the internet and open this route once to save its stops and path for offline access.</p><Link href="/routes" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-contrast)]"><ArrowLeft size={16} /> Back to routes</Link></Card></main><Footer /></div>;
+  return <div className="min-h-screen bg-[var(--background)]"><Navbar /><main className="mx-auto grid min-h-[60vh] max-w-7xl place-items-center px-4 py-16 sm:px-6 lg:px-8"><Card className="max-w-lg p-8 text-center"><h1 className="text-2xl font-bold text-[var(--foreground)]">Connection required</h1><p className="mt-2 text-sm leading-6 text-[var(--muted)]">Connect to the internet to view this route and its stops.</p><Link href="/routes" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-contrast)]"><ArrowLeft size={16} /> Back to routes</Link></Card></main><Footer /></div>;
 }
 
 function RouteErrorState({ onRetry }) {

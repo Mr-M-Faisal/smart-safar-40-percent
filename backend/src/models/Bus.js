@@ -18,27 +18,8 @@ const busSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
-    capacity: {
-      type: Number,
-      required: true,
-    },
-    availableSeats: {
-      type: Number,
-      required: true,
-    },
-    // Configured physical positions. Empty means a legacy aggregate-only bus.
-    seatSections: {
-      gents: { type: Number, default: 0, min: 0 },
-      ladies: { type: Number, default: 0, min: 0 },
-    },
-    seatMap: [{
-      label: { type: String, required: true, trim: true },
-      row: { type: Number, required: true, min: 0 },
-      column: { type: Number, required: true, min: 0 },
-      section: { type: String, enum: ['gents', 'ladies', 'general'], default: 'general' },
-      status: { type: String, enum: ['available', 'booked', 'occupied'], default: 'available' },
-      booking: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
-    }],
+    speed: { type: Number, default: null },
+    heading: { type: Number, default: null },
     currentLocation: {
       latitude: { type: Number, default: null },
       longitude: { type: Number, default: null },
@@ -51,10 +32,6 @@ const busSchema = new mongoose.Schema(
       type: String,
       enum: ["active", "idle", "maintenance"],
       default: "idle",
-    },
-    trustScore: {
-      score: { type: Number, default: 0 },
-      totalRatings: { type: Number, default: 0 },
     },
     // --- ETA calculation support ---
     // Index into that route's stops (sorted by stopOrder) of the last

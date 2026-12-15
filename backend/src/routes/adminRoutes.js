@@ -2,9 +2,6 @@ const express = require('express');
 const router = express.Router();
 const {
   getFleetOverview,
-  getBookingsAnalytics,
-  getOccupancyByRoute,
-  getReportsSummary,
   getShifts,
 } = require('../controllers/adminController');
 const { protect, authorize } = require('../middleware/auth');
@@ -15,9 +12,6 @@ router.use(protect, authorize('admin'));
 
 router.get('/dashboard', require('../controllers/dashboardController').getDashboard);
 router.get('/overview', getFleetOverview);
-router.get('/analytics/bookings', getBookingsAnalytics);
-router.get('/analytics/occupancy', getOccupancyByRoute);
-router.get('/analytics/reports', getReportsSummary);
 router.get('/shifts', getShifts);
 
 router.get('/drivers', getDrivers);

@@ -31,13 +31,13 @@ const nextConfig = {
     ];
     const contentSecurityPolicy = [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' https://accounts.google.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
+      `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://*.tile.openstreetmap.org",
       "font-src 'self' data:",
       `connect-src ${connectSources.join(" ")}`,
       "worker-src 'self' blob:",
-      "frame-src 'self' https://accounts.google.com",
+      "frame-src 'self'",
       "frame-ancestors 'self'",
     ].join("; ");
 

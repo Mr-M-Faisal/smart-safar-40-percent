@@ -19,7 +19,7 @@ export function RouteCard({ route, className = "" }) {
 
   return <Card treatment="operational" className={`route-card flex h-full min-w-0 flex-col p-4 ${className}`}>
     <div className="flex items-start justify-between gap-3">
-      <h3 className="min-w-0 text-base font-bold leading-5 text-[var(--foreground)]">{routeName}</h3>
+      <h3 className="min-w-0 text-base font-bold leading-5 text-[var(--foreground)]">{route.routeNumber ? `${route.routeNumber} · ${routeName}` : routeName}</h3>
       {showStatus && <span className={`route-card-status inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold ${isActive ? "is-active text-[var(--success)]" : "text-[var(--muted)]"}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{isActive ? "Active" : "Inactive"}</span>}
     </div>
     {(start || end) && <div className="route-card-journey mt-4 flex min-w-0 items-center gap-2 text-sm">

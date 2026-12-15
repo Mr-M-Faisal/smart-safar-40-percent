@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Driver management and synchronized bus assignment
 
 Implemented in the backend only. Drivers remain existing User documents with role "driver". User._id is their generated MongoDB ObjectId; email is their login ID. No separate Driver model, username, status field, authentication system or frontend data was added.

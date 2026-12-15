@@ -6,7 +6,7 @@ import { subscribeToSocketEvent } from "../lib/socket/socket";
 import { gpsMark, receivedGpsUpdate } from "../lib/transit/gpsDiagnostics";
 import { mergeTelemetry } from "../lib/transit/liveTelemetry";
 
-const LIVE_EVENTS = ["locationUpdate", "busLocation", "busUpdate", "etaUpdate", "occupancyUpdate"];
+const LIVE_EVENTS = ["locationUpdate", "busLocation", "busUpdate", "etaUpdate"];
 
 export function useLiveBuses(initialBuses = []) {
   const [buses, setBuses] = useState(initialBuses);

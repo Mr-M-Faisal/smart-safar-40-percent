@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Phase 3 ? Shared cache, offline loading and network resilience
 
 Date: October 13, 2026. Scope: Phase 3 only. Phase 1/2 work remains in the shared working tree; no Phase 4 GPS transmission changes or backend business-rule changes.

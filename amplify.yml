@@ -1,0 +1,23 @@
+# Candidate Amplify Hosting monorepo build configuration.
+# Read PHASE_1_DEPLOYMENT.md: verify Next.js 16 compatibility before connecting.
+version: 1
+applications:
+  - appRoot: frontend
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run lint
+            - npm test
+            - npm run build
+      artifacts:
+        baseDirectory: .next
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+          - .next/cache/**/*

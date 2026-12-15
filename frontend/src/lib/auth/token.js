@@ -1,4 +1,4 @@
-const TOKEN_KEY = "smart-transit-access-token";
+const TOKEN_KEY = "smart-safar-phase1-access-token";
 const AUTH_CHANGE_EVENT = "smart-transit-auth-change";
 
 function notifyAuthChange() {

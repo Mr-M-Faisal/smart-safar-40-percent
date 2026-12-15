@@ -4,10 +4,12 @@ const User = require('../models/User');
 const { runInTransaction } = require('../services/transactionService');
 const { parseGpsFix, hasFreshLocation } = require('../utils/gps');
 const { getStopsForRoute } = require('../services/routeStopService');
-const { publicBus, emitSeatUpdate, changeManualSeat } = require('../services/seatService');
-const { sendApiError: sendSeatError, ApiError } = require('../utils/apiError');
+const Route = require('../models/Route');
+const publicBus = bus => bus.toObject ? bus.toObject() : bus;
+const { ApiError } = require('../utils/apiError');
 const { createFleetBus, updateFleetBus, deleteFleetBus } = require('../services/busAssignmentService');
 const { sendApiError } = require('../utils/apiError');
+const { routeDistanceKm } = require('../utils/routeDistance');
 const { estimateEtaMinutes } = require('../utils/eta');
 const { haversineDistanceKm } = require('../utils/geo');
 
@@ -27,7 +29,7 @@ const sameId = (left, right) => left && right && left.toString() === right.toStr
 // Works out the next stop for a bus and the ETA to it, in minutes.
 // This is the core of the ETA Estimation Module from the proposal:
 // - finds the next stop in sequence past currentStopIndex
-// - measures straight-line distance from the bus's current location
+// - measures remaining distance along the directional route polyline
 // - divides by a 5-reading moving average of recent speeds
 const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) => {
   const storedStops = await getStopsForRoute(bus.route, { session });
@@ -43,6 +45,16 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
   let terminalReached = false;
   if (!hasFreshLocation(bus)) {
     return { direction, currentStop: stopSummary(currentStop), nextStop: stopSummary(nextStop), distanceKm: null, etaMinutes: null, terminalReached: false };
+  }
+
+  // A GPS gap can miss intermediate stops. Terminal arrival must still start
+  // the return trip even when the stored stop index has not caught up.
+  const terminal = stops[stops.length - 1];
+  if (advance && direction === 'outbound' && stops.length > 1 &&
+      haversineDistanceKm(bus.currentLocation.latitude, bus.currentLocation.longitude,
+        terminal.latitude, terminal.longitude) <= ARRIVAL_THRESHOLD_KM) {
+    bus.currentStopIndex = stops.length - 1;
+    nextStop = terminal;
   }
 
   // If the bus is already within range of its current target stop,
@@ -70,12 +82,12 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
     return { direction, currentStop: stopSummary(currentStop), nextStop: null, distanceKm: 0, etaMinutes: 0, terminalReached };
   }
 
-  const distanceKm = haversineDistanceKm(
-    bus.currentLocation.latitude,
-    bus.currentLocation.longitude,
-    nextStop.latitude,
-    nextStop.longitude
-  );
+  let routeQuery = Route.findById(bus.route).select('geometry');
+  if (session) routeQuery = routeQuery.session(session);
+  const route = await routeQuery;
+  const polyline = route?.geometry?.[direction] || [];
+  const distanceKm = routeDistanceKm(polyline, bus.currentLocation, nextStop);
+
 
   const etaMinutes = estimateEtaMinutes(distanceKm, bus.recentSpeeds);
 
@@ -83,7 +95,7 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
     direction,
     currentStop: stopSummary(currentStop),
     nextStop: stopSummary(nextStop),
-    distanceKm: Math.round(distanceKm * 100) / 100,
+    distanceKm: distanceKm == null ? null : Math.round(distanceKm * 100) / 100,
     etaMinutes: etaMinutes != null ? Math.round(etaMinutes * 10) / 10 : null,
     terminalReached,
   };
@@ -155,7 +167,7 @@ const getBuses = async (req, res) => {
     if (req.query.route) filter.route = req.query.route;
 
     const buses = await Bus.find(filter)
-      .select('-seatMap -recentSpeeds')
+      .select('-recentSpeeds')
       .populate('route', 'routeName')
       .populate('driver', 'name phone').lean();
 
@@ -220,7 +232,7 @@ const updateBusLocation = async (req, res) => {
         throw new ApiError(403, 'Forbidden: this bus is not assigned to you.');
       }
       const shift = await measured('shift_query', () => Shift.findOne({ driver: driver._id, bus: bus._id, status: 'active' }).session(session));
-      if (!shift) throw new ApiError(409, 'Start an active shift before updating location.');
+      if (!shift) throw new ApiError(403, 'Start an active shift before updating location.');
       if (fix.timestamp < shift.startedAt.getTime() ||
           (bus.lastLocationUpdate && fix.timestamp <= bus.lastLocationUpdate.getTime())) {
         throw new ApiError(422, 'This GPS fix predates the active shift or a location already accepted.');
@@ -229,7 +241,14 @@ const updateBusLocation = async (req, res) => {
       bus.lastLocationUpdate = new Date(fix.timestamp);
       bus.status = 'active';
       if (fix.speed != null) bus.recentSpeeds = [...bus.recentSpeeds, fix.speed].slice(-5);
-      const etaInfo = await measured('route_progress_eta', () => calculateNextStopAndETA(bus, { session }));
+      bus.speed = fix.speed ?? null;
+      bus.heading = fix.heading ?? null;
+      let etaInfo = await measured('route_progress_eta', () => calculateNextStopAndETA(bus, { session }));
+      if (etaInfo.terminalReached && bus.direction !== 'return') {
+        bus.direction = 'return'; bus.currentStopIndex = 0;
+        shift.direction = 'return'; await shift.save({ session });
+        etaInfo = await calculateNextStopAndETA(bus, { session });
+      }
       // The bus write conflicts with shift end and reassignment. A retry rechecks
       // authorization, the shift and capture order against the committed state.
       await measured("mongo_save", () => bus.save({ session }));
@@ -245,6 +264,7 @@ const updateBusLocation = async (req, res) => {
       longitude: bus.currentLocation.longitude,
       lastLocationUpdate: bus.lastLocationUpdate,
       status: bus.status,
+      speed: bus.speed, heading: bus.heading,
       ...etaInfo,
     });
     trace?.mark("socket_emit_complete");
@@ -254,39 +274,10 @@ const updateBusLocation = async (req, res) => {
   }
 };
 
-// @route   PATCH /api/buses/:id/seats
-const updateSeatAvailability = async (req, res) => {
-  try {
-    const { availableSeats } = req.body || {};
-    if (!Number.isInteger(availableSeats)) throw new ApiError(400, 'availableSeats must be a whole number.');
-    const bus = await Bus.findById(req.params.id);
-    if (!bus) throw new ApiError(404, 'Bus not found.');
-    if (bus.seatMap?.length) throw new ApiError(409, 'Configured buses must be managed seat by seat.');
-    if (req.user.role === 'driver') {
-      if (!sameId(req.user.assignedBus, bus._id) || !sameId(bus.driver, req.user._id)) throw new ApiError(403, 'This bus is not assigned to you.');
-      if (!await Shift.exists({ driver: req.user._id, bus: bus._id, route: bus.route, status: 'active' })) throw new ApiError(409, 'Start an active shift before updating seats.');
-    }
-    if (availableSeats < 0 || availableSeats > bus.capacity) throw new ApiError(400, 'Available seats must be within capacity.');
-    bus.availableSeats = availableSeats;
-    await bus.save();
-    emitSeatUpdate(req.app.get('io'), bus);
-    res.status(200).json(publicBus(bus));
-  } catch (error) { sendSeatError(res, error, 'Server error updating seat availability'); }
-};
-
-const updateIndividualSeat = async (req, res) => {
-  try {
-    if (Object.keys(req.body || {}).some((key) => key !== 'action')) throw new ApiError(400, 'Only action can be provided.');
-    const bus = await changeManualSeat(req.params.id, req.user._id, req.params.label, req.body?.action);
-    emitSeatUpdate(req.app.get('io'), bus);
-    res.status(200).json(publicBus(bus));
-  } catch (error) { sendSeatError(res, error, 'Server error updating seat'); }
-};
 // @route   PUT /api/buses/:id
 const updateBus = async (req, res) => {
   try {
     const bus = await updateFleetBus(req.params.id, req.body);
-    emitSeatUpdate(req.app.get('io'), bus);
     res.status(200).json(publicBus(bus));
   } catch (error) {
     sendApiError(res, error, 'Server error updating bus', 'A bus with this bus number already exists.');
@@ -304,14 +295,13 @@ const deleteBus = async (req, res) => {
 };
 
 module.exports = {
+  calculateNextStopAndETA,
   createBus,
   getBuses,
   getBusById,
   getBusETA,
   updateBusLocation,
   startReturnTrip,
-  updateSeatAvailability,
-  updateIndividualSeat,
   updateBus,
   deleteBus,
 };

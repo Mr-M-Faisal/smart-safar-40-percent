@@ -6,6 +6,7 @@ import { Button } from "../../common/Button";
 import { routeService } from "../../../services/routeService";
 
 export function AddRouteModal({ isOpen, onClose, onCreated }) {
+  const [routeNumber, setRouteNumber] = useState("");
   const [routeName, setRouteName] = useState("");
   const [startPoint, setStartPoint] = useState("");
   const [endPoint, setEndPoint] = useState("");
@@ -18,6 +19,7 @@ export function AddRouteModal({ isOpen, onClose, onCreated }) {
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
+      setRouteNumber("");
       setRouteName("");
       setStartPoint("");
       setEndPoint("");
@@ -44,6 +46,7 @@ export function AddRouteModal({ isOpen, onClose, onCreated }) {
     setSubmitting(true);
     try {
       const newRoute = await routeService.create({
+        routeNumber: routeNumber.trim(),
         routeName: name,
         startPoint: start,
         endPoint: end,
@@ -96,9 +99,10 @@ export function AddRouteModal({ isOpen, onClose, onCreated }) {
         )}
 
         <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
+          <div><label htmlFor="route-number" className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">Route Number</label><input id="route-number" value={routeNumber} onChange={event => setRouteNumber(event.target.value)} className="field-input text-sm" placeholder="e.g. FSD-01" /></div>
           <div>
             <label htmlFor="add-route-name" className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">
-              Route Name / Number <span aria-hidden="true" className="text-[var(--danger)]">*</span>
+              Route Name <span aria-hidden="true" className="text-[var(--danger)]">*</span>
             </label>
             <input
               id="add-route-name"

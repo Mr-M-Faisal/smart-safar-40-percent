@@ -1,7 +1,6 @@
 const User = require('../models/User');
 const Bus = require('../models/Bus');
 const Shift = require('../models/Shift');
-const Booking = require('../models/Booking');
 const { ApiError } = require('../utils/apiError');
 const { runInTransaction } = require('./transactionService');
 
@@ -41,6 +40,8 @@ async function startDriverShift(driverId) {
       // A new duty cycle has no confirmed GPS fix or speed history yet.
       bus.lastLocationUpdate = null;
       bus.recentSpeeds = [];
+      bus.speed = null;
+      bus.heading = null;
       await bus.save({ session });
 
       const [shift] = await Shift.create([{
@@ -49,6 +50,7 @@ async function startDriverShift(driverId) {
         route: bus.route,
         status: 'active',
         startDirection: bus.direction,
+        direction: bus.direction,
         startedAt: new Date(),
       }], { session });
 
@@ -80,17 +82,6 @@ async function endDriverShift(driverId) {
     bus.status = 'idle';
     await shift.save({ session });
     await bus.save({ session });
-    await Booking.updateMany(
-      {
-        driver: driver._id,
-        bus: bus._id,
-        route: shift.route,
-        status: 'confirmed',
-        locationSharingActive: true,
-      },
-      { $set: { locationSharingActive: false } },
-      { session }
-    );
     return shift._id;
   });
 

@@ -1,0 +1,23 @@
+{
+  "comment": "Review configuration only; no distribution or AWS resources created",
+  "origin": "REPLACE_WITH_INDEPENDENT_EB_ORIGIN",
+  "originProtocolPolicy": "https-only",
+  "behaviors": [
+    {
+      "pathPattern": "/api/*",
+      "viewerProtocolPolicy": "redirect-to-https",
+      "allowedMethods": ["GET", "HEAD", "OPTIONS", "PUT", "PATCH", "POST", "DELETE"],
+      "cachePolicy": "CachingDisabled",
+      "originRequestPolicy": "AllViewerExceptHostHeader"
+    },
+    {
+      "pathPattern": "/socket.io/*",
+      "viewerProtocolPolicy": "https-only",
+      "allowedMethods": ["GET", "HEAD", "OPTIONS", "PUT", "PATCH", "POST", "DELETE"],
+      "cachePolicy": "CachingDisabled",
+      "originRequestPolicy": "AllViewerExceptHostHeader",
+      "requiredForwardedHeaders": ["Origin", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol"],
+      "forwardAllQueryStrings": true
+    }
+  ]
+}

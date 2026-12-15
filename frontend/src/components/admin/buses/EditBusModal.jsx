@@ -7,17 +7,6 @@ import { AdminDialog } from "../AdminDialog";
 import { LoadingSpinner } from "../../common/LoadingSpinner";
 import { busService } from "../../../services/busService";
 
-function layoutFromMap(seatMap = []) {
-  if (!seatMap.length) return "";
-  const rows = [];
-  seatMap.forEach((seat) => {
-    rows[seat.row] ||= [];
-    rows[seat.row][seat.column] = seat.label;
-  });
-  return rows.map((row) => Array.from({ length: row.length }, (_, index) => row[index] || "_").join(",")).join("\n");
-}
-const VALID_STATUSES = ["active", "idle", "maintenance"];
-
 export function EditBusModal(props) {
   const busId = props.bus?._id;
   const [detail, setDetail] = useState(null);
@@ -34,19 +23,13 @@ export function EditBusModal(props) {
   if (!props.isOpen || !busId) return null;
   if (detail?._id === busId) return <EditBusForm {...props} bus={detail} />;
   return <AdminDialog id="edit-bus-loading" title="Edit bus" onClose={props.onClose}>
-    {failed ? <div role="alert" className="mt-4"><p>Unable to load the bus seat layout.</p><Button onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>Retry</Button></div> : <LoadingSpinner label="Loading bus details..." />}
+    {failed ? <div role="alert" className="mt-4"><p>Unable to load the bus details.</p><Button onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>Retry</Button></div> : <LoadingSpinner label="Loading bus details..." />}
   </AdminDialog>;
 }
 
 function EditBusForm({ isOpen, onClose, onUpdated, bus, routes = [] }) {
   const [busNumber, setBusNumber] = useState(bus?.busNumber || "");
   const [routeId, setRouteId] = useState(bus?.route?._id || bus?.route || "");
-  const [capacity, setCapacity] = useState(bus?.capacity ?? "");
-  const [availableSeats, setAvailableSeats] = useState(bus?.availableSeats ?? "");
-  const [seatLayout, setSeatLayout] = useState(layoutFromMap(bus?.seatMap));
-  const [gentsSeats, setGentsSeats] = useState(bus?.seatSections?.gents || "");
-  const [ladiesSeats, setLadiesSeats] = useState(bus?.seatSections?.ladies || "");
-  const [status, setStatus] = useState(bus?.status || "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -56,12 +39,6 @@ function EditBusForm({ isOpen, onClose, onUpdated, bus, routes = [] }) {
 
 
   if (!isOpen || !bus) return null;
-  const hasSeatLayout = Boolean(bus.seatMap?.length || seatLayout.trim());
-  const layoutChanged = seatLayout.trim() !== layoutFromMap(bus.seatMap);
-  const shownAvailableSeats = hasSeatLayout
-    ? (layoutChanged ? capacity : bus.seatMap.filter((seat) => seat.status === "available").length)
-    : availableSeats;
-
   async function handleSubmit(e) {
     e.preventDefault();
     if (inFlight.current) return;
@@ -76,49 +53,13 @@ function EditBusForm({ isOpen, onClose, onUpdated, bus, routes = [] }) {
       setError("Please select a route.");
       return;
     }
-    const capNum = Number(capacity);
-    const seatsNum = Number(availableSeats);
-    if (!Number.isInteger(capNum) || capNum <= 0 || capNum > 100) {
-      setError("Capacity must be an integer from 1 to 100.");
-      return;
-    }
-    const usesSections = gentsSeats !== "" || ladiesSeats !== "";
-    const gentsNum = Number(gentsSeats);
-    const ladiesNum = Number(ladiesSeats);
-    const sectionsChanged = usesSections && (gentsNum !== Number(bus.seatSections?.gents || 0) || ladiesNum !== Number(bus.seatSections?.ladies || 0));
-    if (usesSections && (!Number.isInteger(gentsNum) || !Number.isInteger(ladiesNum) || gentsNum < 0 || ladiesNum < 0 || gentsNum + ladiesNum !== capNum)) {
-      setError("Gents and ladies seat counts must be whole numbers that add up to capacity.");
-      return;
-    }
-    if (!hasSeatLayout && (!Number.isInteger(seatsNum) || seatsNum < 0)) {
-      setError("Available seats cannot be negative.");
-      return;
-    }
-    if (!hasSeatLayout && seatsNum > capNum) {
-      setError(`Available seats (${seatsNum}) cannot exceed total capacity (${capNum}).`);
-      return;
-    }
-    if (bus.seatMap?.length && !seatLayout.trim()) {
-      setError("A configured bus must keep its physical seat layout.");
-      return;
-    }
-    if (!VALID_STATUSES.includes(status)) {
-      setError("Invalid status selected.");
-      return;
-    }
-
     inFlight.current = true;
     setSubmitting(true);
     try {
       const busId = bus._id || bus.id;
       const updatedBus = await busService.update(busId, {
         busNumber: trimmedBusNumber,
-        route: routeId,
-        capacity: capNum,
-        ...(sectionsChanged ? { gentsSeats: gentsNum, ladiesSeats: ladiesNum } : {}),
-        ...(!hasSeatLayout ? { availableSeats: seatsNum } : {}),
-        ...(seatLayout.trim() && seatLayout.trim() !== layoutFromMap(bus.seatMap) ? { seatLayout: seatLayout.trim() } : {}),
-        status,
+        ...(routeId !== (bus.route?._id || bus.route) ? { route: routeId } : {}),
       });
       if (mounted.current) { await onUpdated(updatedBus); if (mounted.current) onClose(); }
     } catch (err) {
@@ -202,74 +143,6 @@ function EditBusForm({ isOpen, onClose, onUpdated, bus, routes = [] }) {
               {routes.map((r) => (
                 <option key={r._id || r.id} value={r._id || r.id}>
                   {r.routeName} ({r.startPoint} to {r.endPoint})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="edit-capacity" className="block text-xs font-semibold text-[var(--foreground)] uppercase tracking-wider mb-1.5">
-                Capacity *
-              </label>
-              <input
-                id="edit-capacity"
-                type="number"
-                min="1"
-                max="100"
-                required
-                disabled={submitting}
-                value={capacity}
-                onChange={(e) => setCapacity(e.target.value)}
-                className="field-input text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="edit-availableSeats" className="block text-xs font-semibold text-[var(--foreground)] uppercase tracking-wider mb-1.5">
-                Available Seats {hasSeatLayout ? "(derived)" : "*"}
-              </label>
-              <input
-                id="edit-availableSeats"
-                type="number"
-                min="0"
-                max={hasSeatLayout ? undefined : capacity}
-                required
-                disabled={submitting}
-                value={shownAvailableSeats}
-                readOnly={hasSeatLayout}
-                aria-describedby={hasSeatLayout ? "edit-seat-count-note" : undefined}
-                onChange={(e) => setAvailableSeats(e.target.value)}
-                className="field-input text-sm"
-              />
-            </div>
-          </div>
-
-          {hasSeatLayout && <p id="edit-seat-count-note" className="text-xs leading-5 text-[var(--muted)]">Availability comes from individual seats. A replacement layout starts with all seats available and requires no occupied seats or active bookings.</p>}
-          <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="edit-gents-seats" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--foreground)]">Gents seats</label><input id="edit-gents-seats" type="number" min="0" max="100" value={gentsSeats} onChange={(event) => setGentsSeats(event.target.value)} disabled={submitting} className="field-input text-sm" /></div>
-            <div><label htmlFor="edit-ladies-seats" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--foreground)]">Ladies seats</label><input id="edit-ladies-seats" type="number" min="0" max="100" value={ladiesSeats} onChange={(event) => setLadiesSeats(event.target.value)} disabled={submitting} className="field-input text-sm" /></div>
-          </div>
-          <p className="-mt-2 text-xs leading-5 text-[var(--muted)]">Configure both counts for a sectioned Gents/Ladies map. Changing sections replaces the layout only when every seat is free.</p>
-          <div>
-            <label htmlFor="edit-seat-layout" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--foreground)]">Physical seat layout</label>
-            <textarea id="edit-seat-layout" rows={4} value={seatLayout} onChange={(event) => setSeatLayout(event.target.value)} disabled={submitting} className="field-input font-mono text-sm" placeholder={'G01,G02,_,G03,G04\nW01,W02,_,W03,W04'} />
-            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">Rows use comma-separated labels and _ for aisles. Seat count must equal capacity. Sectioned layouts use G01… and W01… labels matching the configured counts.</p>
-          </div>
-          <div>
-            <label htmlFor="edit-status" className="block text-xs font-semibold text-[var(--foreground)] uppercase tracking-wider mb-1.5">
-              Operational Status *
-            </label>
-            <select
-              id="edit-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="field-input text-sm capitalize"
-              required
-              disabled={submitting}
-            >
-              {VALID_STATUSES.map((s) => (
-                <option key={s} value={s} className="capitalize">
-                  {s}
                 </option>
               ))}
             </select>

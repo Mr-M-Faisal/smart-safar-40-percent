@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { ClientTransitMap } from "../map/MapShell";
 import { BusMarker } from "../map/MapShell";
-import { PassengerMarker } from "../map/MapShell";
 import { StopMarker } from "../map/MapShell";
 import { RoutePolyline } from "../map/MapShell";
 import { MapControls } from "../map/MapShell";
@@ -13,7 +12,7 @@ import { isValidPosition } from "../../lib/transit/coordinates";
 
 import { canFollowBus } from "../../lib/transit/mapHeading";
 
-export function DriverMap({ bus, route, direction, stops, nextStopId, connection, passengers = [] }) {
+export function DriverMap({ bus, route, direction, stops, nextStopId, connection }) {
   const [followId, setFollowId] = useState(null);
   const following = followId === bus._id;
   const busPosition = useMemo(() => getBusPosition(bus), [bus]);
@@ -26,33 +25,23 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
     return Array.isArray(points) ? points.filter(isValidPosition) : [];
   }, [route, direction]);
   const routePositions = useMemo(() => roadPositions.length > 1 ? roadPositions : mappedStops.map(stop => [stop.latitude, stop.longitude]), [roadPositions, mappedStops]);
-  const passengerPositions = useMemo(
-    () =>
-      passengers
-        .map((item) => [item.pickupLocation?.latitude, item.pickupLocation?.longitude])
-        .filter(isValidPosition),
-    [passengers],
-  );
   const mapPositions = useMemo(
-    () => [...routePositions, ...(busPosition ? [busPosition] : []), ...passengerPositions],
-    [routePositions, busPosition, passengerPositions],
+    () => [...routePositions, ...(busPosition ? [busPosition] : [])],
+    [routePositions, busPosition],
   );
-  const focusKey = `${bus._id}-${passengers.map((item) => item.bookingId).join("-")}`;
+  const focusKey = bus._id;
 
   return (
     <section
       id="driver-map"
       className="min-w-0 scroll-mt-20 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] p-1"
-      aria-label="Assigned bus, route, and passenger pickup map"
+      aria-label="Assigned bus and route map"
     >
       <div className="px-4 py-3">
         <h2 className="font-bold">Live route map</h2>
         <p className="mt-1 text-xs text-[var(--muted)]">
           {busPosition ? "Showing the last saved bus position." : "No bus location received yet."}{" "}
           {roadPositions.length > 1 ? "Road route shown." : "Road route unavailable; stops shown."}
-          {passengers.length
-            ? ` ${passengers.length} opted-in passenger pickup${passengers.length === 1 ? " is" : "s are"} visible.`
-            : ""}
         </p>
         {connection !== "Connected" && (
           <p role="status" className="mt-2 text-xs text-[var(--warning)]">
@@ -61,7 +50,7 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
         )}
       </div>
       <ClientTransitMap
-        center={busPosition || passengerPositions[0] || routePositions[0] || [31.4187, 73.0791]}
+        center={busPosition || routePositions[0] || [31.4187, 73.0791]}
         zoom={14}
         className="h-[min(60vh,560px)] min-h-80 rounded-xl"
       >
@@ -76,9 +65,6 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
               name: `${stop.stopName}${stop._id === nextStopId ? " (Next stop)" : ""}`,
             }}
           />
-        ))}
-        {passengers.map((item) => (
-          <PassengerMarker key={item.bookingId} passengerLocation={item} />
         ))}
         {busPosition && <BusMarker position={busPosition} bus={bus} />}
         <MapControls

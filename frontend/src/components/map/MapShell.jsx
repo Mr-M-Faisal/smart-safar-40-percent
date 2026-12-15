@@ -4,7 +4,6 @@ import { SectionSkeleton } from "../common/SectionSkeleton";
 export const ClientTransitMap = dynamic(() => import("./TransitMap").then((module) => module.TransitMap), { ssr: false, loading: () => <SectionSkeleton variant="map" label="Loading map" /> });
 export const BusMarker = dynamic(() => import("./BusMarker").then((module) => module.BusMarker), { ssr: false });
 export const StopMarker = dynamic(() => import("./StopMarker").then((module) => module.StopMarker), { ssr: false });
-export const PassengerMarker = dynamic(() => import("./PassengerMarker").then((module) => module.PassengerMarker), { ssr: false });
 export const RoutePolyline = dynamic(() => import("./RoutePolyline").then((module) => module.RoutePolyline), { ssr: false });
 export const MapControls = dynamic(() => import("./MapControls").then((module) => module.MapControls), { ssr: false });
 export const MapViewport = dynamic(() => import("./MapViewport").then((module) => module.MapViewport), { ssr: false });

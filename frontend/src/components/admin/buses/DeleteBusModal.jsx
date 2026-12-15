@@ -74,7 +74,7 @@ export function DeleteBusModal({ isOpen, onClose, onDeleted, bus }) {
           <div>
             <p className="font-bold">Are you sure you want to delete bus {bus.busNumber}?</p>
             <p className="mt-1">
-              This permanently removes the bus record. Linked booking, report and driver profile records are not cleaned up automatically.
+              This removes the bus record and clears its driver assignment. End any active shift first.
             </p>
           </div>
         </div>

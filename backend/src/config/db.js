@@ -1,15 +1,15 @@
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 const mongoose = require('mongoose');
-
-const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGO_URI);
-    console.log(`MongoDB connected: ${conn.connection.host} | Database: ${conn.connection.name}`);
-  } catch (err) {
-    console.error(`MongoDB connection error: ${err.message}`);
-    process.exit(1);
-  }
-};
-
+function independentDatabase(env = process.env) {
+  const uri = env.PHASE1_MONGO_URI;
+  const dbName = env.PHASE1_DB_NAME;
+  if (!uri || !/^mongodb(?:\+srv)?:\/\//.test(uri)) throw new Error('Set PHASE1_MONGO_URI to a new university database connection.');
+  if (!/^smart_safar_40_percent(?:_[a-z0-9_]+)?$/.test(dbName || '')) throw new Error('PHASE1_DB_NAME must start with smart_safar_40_percent.');
+  return { uri, dbName };
+}
+async function connectDB() {
+  const { uri, dbName } = independentDatabase();
+  await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 10000 });
+  console.log('Connected to independent university database.');
+}
 module.exports = connectDB;
+module.exports.independentDatabase = independentDatabase;

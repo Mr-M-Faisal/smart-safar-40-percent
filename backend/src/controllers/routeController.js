@@ -2,7 +2,7 @@ const Route = require("../models/Route");
 
 const createRoute = async (req, res) => {
   try {
-    const { routeName, startPoint, endPoint, description } = req.body;
+    const { routeNumber, routeName, startPoint, endPoint, description } = req.body;
     if (!routeName || !startPoint || !endPoint) {
       return res
         .status(400)
@@ -11,6 +11,7 @@ const createRoute = async (req, res) => {
         });
     }
     const newRoute = await Route.create({
+      routeNumber,
       routeName,
       startPoint,
       endPoint,

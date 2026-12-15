@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const routeSchema = new mongoose.Schema(
   {
+    routeNumber: { type: String, trim: true, default: '' },
     routeName: { type: String, required: true, trim: true },
     startPoint: { type: String, required: true },
     endPoint: { type: String, required: true },

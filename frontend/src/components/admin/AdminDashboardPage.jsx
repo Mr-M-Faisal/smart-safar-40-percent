@@ -13,14 +13,12 @@ import { AdminHeader } from "./AdminHeader";
 import { AdminOverviewCards } from "./AdminOverviewCards";
 import { LiveTransitPanel } from "./LiveTransitPanel";
 import { AdminMapWidget } from "./AdminMapWidget";
-import { AnalyticsSection } from "./AnalyticsSection";
-import { ReportsWidget } from "./ReportsWidget";
 import { QuickActions } from "./QuickActions";
 
 import { mergeTelemetry } from "../../lib/transit/liveTelemetry";
 
 const emptyList = [];
-const groups = { overview: ['overview'], analytics: ['bookings', 'reports'], transit: ['buses', 'routes', 'stops', 'occupancy'] };
+const groups = { overview: ['overview'], transit: ['buses', 'routes', 'stops'] };
 const initialSections = Object.fromEntries(Object.values(groups).flat().map((name) => [name, { status: 'loading' }]));
 export default function AdminDashboardPage() {
   return <PageShell><ProtectedPage adminOnly fallback={<PageSkeleton title="Administration dashboard" variant="stats" />}>
@@ -41,7 +39,7 @@ function Dashboard({ profile }) {
     request.current = controller;
     setSections((current) => Object.fromEntries(Object.keys(initialSections).map((key) => [key, { ...current[key], status: 'loading' }])));
     setAccessError(false);
-    // KPI work starts first; each group commits independently. Slow map/report
+    // KPI work starts first; each group commits independently. Slow map
     // queries never prevent successful overview results from appearing.
     for (const group of Object.keys(groups)) {
       adminService.getDashboard(group, { signal: controller.signal }).then((results) => {
@@ -112,11 +110,7 @@ function Dashboard({ profile }) {
       <div className="min-h-[460px] min-w-0 xl:col-span-8"><DashboardSection section={sections.stops} title="Transit map" retry={load} skeleton={<SectionSkeleton variant="map" label="Loading transit overview" className="h-full" />}><AdminMapWidget buses={liveBuses} stops={sections.stops.data || []} /></DashboardSection></div>
       <div className="min-w-0 xl:col-span-4"><DashboardSection section={sections.buses} title="Live fleet" retry={load} skeleton={<LiveTransitPanel loading />}><LiveTransitPanel buses={liveBuses} /></DashboardSection></div>
     </div>
-    <div className="mt-6"><AnalyticsSection bookingAnalytics={sections.bookings.data || []} occupancyAnalytics={sections.occupancy.data || []} bookingLoading={sections.bookings.status === 'loading'} occupancyLoading={sections.occupancy.status === 'loading'} bookingError={sections.bookings.status === 'error'} occupancyError={sections.occupancy.status === 'error'} onRetry={load} /></div>
-    <div className="mt-6 grid items-stretch gap-6 xl:grid-cols-12">
-      <div className="min-w-0 xl:col-span-8"><DashboardSection section={sections.reports} title="Incident reports" retry={load} skeleton={<ReportsWidget loading />}><ReportsWidget reports={sections.reports.data?.reports || []} reportsSummary={sections.reports.data?.summary} /></DashboardSection></div>
-      <div className="min-w-0 xl:col-span-4"><QuickActions /></div>
-    </div>
+    <div className="mt-6"><QuickActions /></div>
   </>;
 }
 function DashboardSection({ section, title, retry, skeleton, children }) {

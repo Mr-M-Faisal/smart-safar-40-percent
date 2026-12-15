@@ -6,7 +6,7 @@ export const INITIAL_SEARCH = {
   selectedBusId: null, selectedStop: null, followBus: false, searchOpen: false,
   fitRevision: 0, cameraMode: "initial", cameraRevision: 0, interacted: false,
 };
-export const SEARCH_STATUSES = ["All", "Live", "Last known", "active", "idle", "maintenance"];
+export const SEARCH_STATUSES = ["All", "Live", "Last known"];
 const text = value => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
 export function routeSearchIndex(routeStops) {
   return new Map(routeStops.map(({route, stops}) => [String(route._id || route.id),
@@ -24,7 +24,7 @@ export function searchBuses(buses, state, routeIndex, now) {
       (state.selectedStatus === "Live" ? hasFreshTelemetry(bus, now) :
         state.selectedStatus === "Last known" ? !hasFreshTelemetry(bus, now) : bus.status === state.selectedStatus)));
   return { results, excluded: matching.length - results.length,
-    markers: results.filter(bus => isValidPosition(bus.position)) };
+    markers: results.filter(bus => bus.status === "active" && isValidPosition(bus.position)) };
 }
 export function busLocationLabel(bus, now) {
   if (!isValidPosition(bus.position)) return "Bus found \u2014 location unavailable.";

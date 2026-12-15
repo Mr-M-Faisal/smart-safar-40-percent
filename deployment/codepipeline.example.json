@@ -1,0 +1,10 @@
+{
+  "name": "Smart-Safar-40-Percent",
+  "stages": [
+    { "name": "Source", "provider": "CodeStarSourceConnection", "repository": "REPLACE_OWNER/Smart-Safar-40-Percent", "branch": "main", "connectionArn": "REPLACE_WITH_NEW_CONNECTION_ARN" },
+    { "name": "Build", "provider": "CodeBuild", "buildspec": "buildspec.yml", "project": "smart-safar-40-percent-backend" },
+    { "name": "ApproveRelease", "provider": "Manual", "instructions": "Review integration evidence and independent environment before deployment" },
+    { "name": "Deploy", "provider": "ElasticBeanstalk", "application": "smart-safar-40-percent", "environment": "smart-safar-40-percent-demo" }
+  ],
+  "note": "Planning schema, not an executable create-pipeline request. Resolve ARNs, IAM roles and artifact store in the target account after authorization."
+}

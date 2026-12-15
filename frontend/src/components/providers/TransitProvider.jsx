@@ -45,12 +45,13 @@ export function TransitProvider({ children }) {
       };
       client.setQueriesData({ queryKey: ["transit", "buses"] }, (data) => data?.map(merge));
       client.setQueryData(["transit", "bus", id], (data) => data ? merge(data) : undefined);
+      if (Object.hasOwn(update, "etaMinutes")) client.setQueryData(["transit", "eta", id], update);
     };
-    const events = ["locationUpdate", "busLocation", "busUpdate", "occupancyUpdate", "seatMapUpdate"];
+    const events = ["locationUpdate", "busLocation", "busUpdate"];
     events.forEach((event) => socket.on(event, updateBus));
     const unsubscribe = client.getQueryCache().subscribe((event) => {
       if (["bus", "buses"].includes(event.query?.queryKey[1]) && event.type === "updated") watchQueries();
-      // GPS/seat events update memory only, never rewrite the geometry snapshot.
+      // GPS events update memory only, never rewrite the geometry snapshot.
       if (!restored || !isPublicQuery(event.query) || !["updated", "removed"].includes(event.type)) return;
       clearTimeout(timer);
       timer = setTimeout(persistQueries, 100);

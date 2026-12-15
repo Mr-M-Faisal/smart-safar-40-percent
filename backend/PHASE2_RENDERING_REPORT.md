@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Smart Safar - Phase 2: page rendering and dashboard optimization
 
 Date: October 13, 2026. Phase 1 changes were preserved. Phase 3 was not started.

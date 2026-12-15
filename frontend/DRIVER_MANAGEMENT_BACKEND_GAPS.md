@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Driver management frontend integration - completed 2026-09-17
 
 This report replaces the earlier backend-gap handoff. The confirmed backend driver directory, account CRUD and synchronized bus assignment APIs are implemented and now connected to the frontend. No backend file was changed during this frontend task.

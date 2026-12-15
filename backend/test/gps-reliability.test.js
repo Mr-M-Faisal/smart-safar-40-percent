@@ -10,7 +10,7 @@ const User = require('../src/models/User');
 const Route = require('../src/models/Route');
 const Stop = require('../src/models/Stop');
 const Shift = require('../src/models/Shift');
-const dbName = 'transit_gps_test_' + crypto.randomBytes(8).toString('hex');
+const dbName = 'smart_safar_40_percent_gps_test_' + crypto.randomBytes(8).toString('hex');
 let base, driver, bus, token;
 async function request(url, body, method = 'PATCH') {
   const response = await fetch(base + url, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(45000) });
@@ -18,13 +18,14 @@ async function request(url, body, method = 'PATCH') {
 }
 const location = body => request('/api/buses/' + bus._id + '/location', body);
 before(async () => {
-  await mongoose.connect(process.env.TEST_MONGO_URI || process.env.MONGO_URI, { dbName, serverSelectionTimeoutMS: 10000 });
+  assert.match(process.env.TEST_MONGO_URI || "", /^mongodb:\/\/(127\.0\.0\.1|localhost):27028\//);
+  await mongoose.connect(process.env.TEST_MONGO_URI, { dbName, serverSelectionTimeoutMS: 10000 });
   assert.equal(mongoose.connection.name, dbName);
   for (const model of [Bus, User, Route, Stop, Shift]) await model.init();
-  const route = await Route.create({ routeName:'GPS QA', startPoint:'Start', endPoint:'End' });
+  const route = await Route.create({ routeName:'GPS QA', startPoint:'Start', endPoint:'End', geometry: { outbound: [[31.41,73.07],[31.42,73.082]], return: [[31.42,73.082],[31.41,73.07]] } });
   await Stop.create({ route:route._id, stopName:'Target', latitude:31.42, longitude:73.082, stopOrder:1 });
   driver = await User.create({ name:'GPS QA Driver', email:'gps@qa.example', password:crypto.randomBytes(20).toString('hex'), role:'driver' });
-  bus = await Bus.create({ busNumber:'GPS-QA', route:route._id, driver:driver._id, capacity:10, availableSeats:10, status:'active' });
+  bus = await Bus.create({ busNumber:'GPS-QA', route:route._id, driver:driver._id, status:'active' });
   await User.updateOne({_id:driver._id},{$set:{assignedBus:bus._id}});
   await Shift.create({ driver:driver._id, bus:bus._id, route:route._id, status:'active', startDirection:'outbound', startedAt:new Date(Date.now()-60000) });
   token = jwt.sign({id:driver._id},process.env.JWT_SECRET);
@@ -33,7 +34,7 @@ before(async () => {
 }, {timeout:60000});
 after(async () => {
   if (server.listening) { server.closeAllConnections(); await new Promise(resolve => io.close(resolve)); }
-  try { if (mongoose.connection.readyState === 1) { assert.equal(mongoose.connection.name,dbName); assert.match(dbName,/^transit_gps_test_/); await mongoose.connection.dropDatabase(); } }
+  try { if (mongoose.connection.readyState === 1) { assert.equal(mongoose.connection.name,dbName); assert.match(dbName,/^smart_safar_40_percent_gps_test_/); await mongoose.connection.dropDatabase(); } }
   finally { await mongoose.disconnect(); }
 }, {timeout:30000});
 
@@ -77,32 +78,10 @@ test('ETA is nullable for stale, missing and inactive telemetry; fresh no-speed 
 });
 
 
-test('a GPS request paused during reassignment loses authorization before commit', async () => {
-  const {updateFleetBus}=require('../src/services/busAssignmentService');
-  const replacement=await User.create({name:'Replacement',email:'replacement@qa.example',password:crypto.randomBytes(20).toString('hex'),role:'driver'});
-  let release, entered;
-  const gate=new Promise(resolve=>release=resolve), reached=new Promise(resolve=>entered=resolve);
-  const save=Bus.prototype.save;
-  let intercepted=false, pending;
-  Bus.prototype.save=async function(...args) {
-    if(!intercepted && String(this._id)===String(bus._id) && this.isModified('lastLocationUpdate')) {
-      intercepted=true;entered();await gate;
-    }
-    return save.apply(this,args);
-  };
-  try {
-    pending=location({latitude:31.417,longitude:73.078,timestamp:Date.now()});
-    let timeout;
-    try { await Promise.race([reached,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('GPS save not reached')),15000);})]); }
-    finally {clearTimeout(timeout);}
-    await updateFleetBus(String(bus._id),{driver:String(replacement._id)});
-    release();
-    assert.equal((await pending).status,403);
-    assert.equal(String((await Bus.findById(bus._id)).driver),String(replacement._id));
-  } finally {
-    release();if(pending)await pending;Bus.prototype.save=save;
-    await updateFleetBus(String(bus._id),{driver:String(driver._id)});
-  }
+test('active shifts prevent reassignment without weakening GPS authorization', async () => {
+ const {updateFleetBus}=require('../src/services/busAssignmentService');
+ await assert.rejects(updateFleetBus(String(bus._id), {driver:null}), error=>error.statusCode===409 || error.status===409);
+ assert.equal(String((await Bus.findById(bus._id)).driver), String(driver._id));
 });
 
 test('a delayed GPS save cannot publish after its shift completes', async () => {
@@ -125,7 +104,7 @@ test('a delayed GPS save cannot publish after its shift completes', async () => 
     finally { clearTimeout(timeout); }
     assert.equal((await request('/api/buses/assigned/end-shift',undefined,'POST')).status,200);
     release();
-    assert.equal((await pending).status,409);
+    assert.equal((await pending).status,403);
     assert.equal((await Bus.findById(bus._id)).status,'idle');
     assert.equal(await Shift.countDocuments({bus:bus._id,status:'active'}),0);
   } finally { release(); if (pending) await pending; Bus.prototype.save=save; }

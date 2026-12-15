@@ -1,3 +1,5 @@
+> Historical reference from the original copied application. Its feature claims, timings, setup commands and deployment details do not describe or authorize operations on this university copy. Use [the Phase 1 compliance report](../PHASE_1_40_PERCENT_COMPLIANCE.md) and independent deployment guide instead.
+
 # Route stop map and driver Start Shift debug report
 
 Verified 2026-09-17. This task changed frontend JavaScript/JSX and documentation only. All 43 backend file hashes remain unchanged. Browser checks used real existing records and made no route, stop, bus or account mutations.

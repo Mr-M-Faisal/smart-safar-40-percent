@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="476" viewBox="0 0 1280 476" role="img" aria-labelledby="title desc">
+<title id="title">Smart Safar deployment and app traffic</title>
+<desc id="desc">GitHub supplies Amplify and CodePipeline. CodeBuild packages the API for Elastic Beanstalk. The browser loads the app from Amplify and exchanges data through CloudFront, Elastic Beanstalk and MongoDB Atlas.</desc>
+<defs>
+  <marker id="blue" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5 0 10Z" fill="#0976d0"/></marker>
+  <marker id="orange" markerWidth="12" markerHeight="12" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5 0 10Z" fill="#d16518"/></marker>
+  <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#91badf" opacity=".3"/></pattern>
+</defs>
+<style>text{font-family:Arial,Helvetica,sans-serif}</style>
+<rect x="1" y="1" width="1278" height="474" rx="24" fill="#eff6ff" stroke="#ccdff4" stroke-width="2"/>
+<rect x="1" y="1" width="1278" height="474" rx="24" fill="url(#dots)"/>
+<g font-size="21" fill="#163764" font-weight="bold">
+  <text x="41" y="50" letter-spacing="2.2">SMART SAFAR  /  AWS</text>
+  <path d="M730 43H781" fill="none" stroke="#0976d0" stroke-width="4" marker-end="url(#blue)"/><text x="794" y="50">Deployment</text>
+  <path d="M961 43H1012" fill="none" stroke="#d16518" stroke-width="4" marker-end="url(#orange)"/><text x="1025" y="50">App traffic</text>
+</g>
+<g fill="none" stroke-width="4">
+  <path d="M300 145H349" stroke="#0976d0" marker-end="url(#blue)"/>  <path d="M610 145H659" stroke="#0976d0" marker-end="url(#blue)"/>  <path d="M920 145H969" stroke="#0976d0" marker-end="url(#blue)"/>  <path d="M170 215V303" stroke="#0976d0" marker-end="url(#blue)"/>
+  <g stroke="#d16518">
+    <path d="M300 374H349" marker-end="url(#orange)"/>
+    <path d="M613 374H657" marker-start="url(#orange)" marker-end="url(#orange)"/>
+    <path d="M1100 218V302" marker-start="url(#orange)" marker-end="url(#orange)"/>
+    <path d="M790 302V280Q790 260 810 260H982Q1002 260 1002 240V218" marker-start="url(#orange)" marker-end="url(#orange)"/>
+  </g>
+</g>
+ <g transform="translate(170 145)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="#092b55" stroke="#092b55" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#ffbb55" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><circle cx="12" cy="5" r="3"/><circle cx="12" cy="35" r="3"/><circle cx="30" cy="9" r="3"/><path d="M12 8V32 M12 27C12 15 30 24 30 12"/></g>
+  <text x="0" y="16" fill="white" font-weight="700" font-size="26" text-anchor="middle">GitHub</text>
+  <text x="0" y="46" fill="#c9e6ff" font-size="21" text-anchor="middle">Source</text>
+ </g>
+ <g transform="translate(480 145)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#095caa" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><rect x="3" y="3" width="13" height="11" rx="2"/><rect x="24" y="26" width="13" height="11" rx="2"/><path d="M16 8H30V21M25 16L30 21 35 16M24 31H10V19M5 24L10 19 15 24"/></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">CodePipeline</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">Release pipeline</text>
+ </g>
+ <g transform="translate(790 145)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#095caa" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M20 2L37 11V29L20 38 3 29V11Z M3 11L20 20 37 11 M20 20V38 M12 6L29 15V22" /></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">CodeBuild</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">Test &amp; package</text>
+ </g>
+ <g transform="translate(1100 145)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#095caa" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><rect x="2" y="4" width="36" height="13" rx="3"/><rect x="2" y="23" width="36" height="13" rx="3"/><path d="M8 10H9M8 29H9 M18 10H31M18 29H31"/></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">Elastic Beanstalk</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">Node.js API</text>
+ </g>
+ <g transform="translate(170 374)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#095caa" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 34L20 4 37 34H29L20 18 11 34Z M17 34H23L20 29Z"/></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">Amplify Hosting</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">Next.js frontend</text>
+ </g>
+ <g transform="translate(480 374)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="#092b55" stroke="#092b55" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#ffbb55" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><rect x="2" y="5" width="36" height="30" rx="3"/><path d="M2 14H38M8 10H9M13 10H14 M19 10H20 M16 20L11 25 16 30 M24 20L29 25 24 30"/></g>
+  <text x="0" y="16" fill="white" font-weight="700" font-size="26" text-anchor="middle">Browser</text>
+  <text x="0" y="46" fill="#c9e6ff" font-size="21" text-anchor="middle">Smart Safar</text>
+ </g>
+ <g transform="translate(790 374)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#095caa" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><circle cx="20" cy="20" r="17"/><ellipse cx="20" cy="20" rx="8" ry="17"/><path d="M3 20H37M6 11H34M6 29H34"/></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">CloudFront</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">REST &amp; Socket.IO</text>
+ </g>
+ <g transform="translate(1100 374)">
+  <rect x="-129" y="-68" width="258" height="136" rx="15" fill="white" stroke="#bfd4ea" stroke-width="2"/>
+  <g transform="translate(-19 -54) scale(.95)" stroke="#0b7e59" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"><ellipse cx="20" cy="8" rx="15" ry="6"/><path d="M5 8V32C5 40 35 40 35 32V8M5 20C5 28 35 28 35 20"/></g>
+  <text x="0" y="16" fill="#0e2b50" font-weight="700" font-size="26" text-anchor="middle">MongoDB Atlas</text>
+  <text x="0" y="46" fill="#405e7c" font-size="21" text-anchor="middle">Application data</text>
+ </g>
+</svg>

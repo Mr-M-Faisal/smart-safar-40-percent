@@ -93,7 +93,7 @@ function DriverOperations({ user, view }) {
       return profile;
     } catch (requestError) {
       if (id === requestId.current && [401, 403, 404].includes(requestError.response?.status)) setAccessIssue(true);
-      if (id === requestId.current) setError(requestError.response?.status === 404 ? "Your assigned bus is no longer available. Contact the transit team or try refreshing." : "Unable to load your assigned bus. Check your connection and try again.");
+      if (id === requestId.current) setError(requestError.response?.data?.code === "DATABASE_UNAVAILABLE" ? "Database unavailable. Try refreshing shortly." : requestError.response?.status === 404 ? "Your assigned bus is no longer available. Contact the transit team or try refreshing." : "Unable to load your assigned bus. Check your connection and try again.");
       return null;
     } finally {
       if (id === requestId.current) setLoading(false);
@@ -161,7 +161,7 @@ function DriverOperations({ user, view }) {
 
   const locationUpdated = useCallback((updated) => {
     setData((current) => {
-      if (current.bus?._id !== updated._id || isOlderLocation(updated.lastLocationUpdate, current.bus.lastLocationUpdate)) return current;
+      if (current.profile.activeShift?.status !== "active" || current.bus?._id !== updated._id || isOlderLocation(updated.lastLocationUpdate, current.bus.lastLocationUpdate)) return current;
       return {
         ...current,
         bus: { ...current.bus, ...updated },
@@ -251,7 +251,7 @@ function DriverOperations({ user, view }) {
       setReturnBusy(false);
     }
   }, []);
-  const locationControl = useDriverLocation({ bus: data.bus, enabled: shiftActive && !accessIssue, onUpdate: locationUpdated, onStatusChange: locationStatusChanged });
+  const locationControl = useDriverLocation({ bus: data.bus, shiftId: activeShift?._id, enabled: shiftActive && !accessIssue, onUpdate: locationUpdated, onStatusChange: locationStatusChanged });
   const gpsStatus = locationControl.gps;
   const { bus, route, stops, eta, errors } = data;
 
@@ -272,11 +272,11 @@ function DriverOperations({ user, view }) {
     <>
       {view !== "operations" && <header className="driver-page-heading"><h1>{viewTitle}</h1><button type="button" className="driver-shift-refresh" title="Refresh" aria-label="Refresh driver information" onClick={load} disabled={loading}><RefreshCw size={19} /></button></header>}
       {error && bus && !accessIssue && <p role="status" className="mb-4 text-[var(--warning)]">Could not refresh. Showing saved information. Check your internet.</p>}
-      {bus && !accessIssue && view === "operations" && <DriverStatusCard minimal onRefresh={load} refreshing={loading} bus={bus} route={route} eta={eta} errors={errors} direction={direction} directionLabel={directionLabel} shiftActive={shiftActive} shiftBusy={shiftBusy} shiftError={shiftError} shiftMessage={shiftMessage} hasRouteAssignment={hasRouteAssignment} gpsStatus={gpsStatus} onShift={shiftActive ? endShift : startShift} returnBusy={returnBusy} returnError={returnError} onReturn={startReturnTrip} />}
+      {bus && !accessIssue && view === "operations" && <DriverStatusCard minimal onRefresh={load} refreshing={loading} bus={bus} route={route} eta={eta} errors={errors} direction={direction} directionLabel={directionLabel} shiftActive={shiftActive} shiftBusy={shiftBusy} shiftError={shiftError} shiftMessage={shiftMessage} hasRouteAssignment={hasRouteAssignment} gpsStatus={gpsStatus} onShift={shiftActive ? endShift : startShift} returnBusy={returnBusy} returnError={returnError} onReturn={startReturnTrip}>{shiftActive && <DriverLocationControl bus={bus} enabled gps={gpsStatus} retryLocation={locationControl.retryLocation} />}</DriverStatusCard>}
       {loading && !bus ? <SectionSkeleton className="mt-6" variant={view === "tracking" ? "map" : "cards"} label="Loading assigned bus and shift information" /> : error && (!bus || accessIssue) ? <div className="mt-6"><ErrorState title="Driver information unavailable" description={error} action={retry} /></div> : !bus ? <div className="mt-6"><EmptyState title="No Bus Assigned" description="Please contact the administrator to get a bus assigned before starting a shift." /></div> : (
         <>
           {view === "route" && <div className="driver-detail-grid mt-4"><DriverRouteCard canReturn={shiftActive && direction === "outbound" && eta?.terminalReached} onReturn={startReturnTrip} returnBusy={returnBusy} returnError={returnError} direction={direction} currentStopId={eta?.currentStop?._id} route={route} stops={directionalStops} nextStopId={nextStopId} errors={errors} /></div>}
-          {view === "tracking" && <><DriverStatusCard compact bus={bus} route={route} eta={eta} direction={direction} directionLabel={directionLabel} shiftActive={shiftActive} gpsStatus={gpsStatus} errors={errors} /><div className="driver-track-layout mt-4"><DriverMap route={route} direction={direction} bus={bus} stops={directionalStops} nextStopId={nextStopId} connection={connection} /><div className="driver-track-secondary"><Card treatment="operational" className="p-4"><h2 className="font-bold">GPS sharing</h2><DriverLocationControl key={`location-${bus._id}-${activeShift?._id || "inactive"}`} bus={bus} enabled={shiftActive} gps={locationControl.gps} retryLocation={locationControl.retryLocation} /></Card></div></div></>}
+          {view === "tracking" && <><DriverStatusCard compact bus={bus} route={route} eta={eta} direction={direction} directionLabel={directionLabel} shiftActive={shiftActive} gpsStatus={gpsStatus} errors={errors} /><div className="driver-track-layout mt-4"><DriverMap route={route} direction={direction} bus={bus} stops={directionalStops} nextStopId={nextStopId} connection={connection} stale={gpsStatus.state !== "sharing"} /><div className="driver-track-secondary"><Card treatment="operational" className="p-4"><h2 className="font-bold">GPS sharing</h2><DriverLocationControl key={`location-${bus._id}-${activeShift?._id || "inactive"}`} bus={bus} enabled={shiftActive} gps={locationControl.gps} retryLocation={locationControl.retryLocation} /></Card></div></div></>}
         </>
       )}
     </>

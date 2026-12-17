@@ -6,6 +6,10 @@ class ApiError extends Error {
 }
 
 function sendApiError(res, error, fallback, duplicateMessage = 'A record with those details already exists.') {
+  if (/^(?:MongoNetwork(?:Timeout)?|Mongo(?:ose)?ServerSelection|MongoTopologyClosed|MongoNotConnected|MongoPoolCleared)Error$/.test(error.name) ||
+      (error.name === 'MongooseError' && /buffering timed out/.test(error.message))) {
+    return res.status(503).json({ code: 'DATABASE_UNAVAILABLE', message: 'Database temporarily unavailable.' });
+  }
   if (error instanceof ApiError) return res.status(error.status).json({ message: error.message });
   if (error.code === 11000) return res.status(409).json({ message: duplicateMessage });
   if (error.name === 'ValidationError' || error.name === 'CastError') {

@@ -11,7 +11,7 @@ const now = Date.parse("2026-10-19T12:00:00Z");
 const sample = { now, shiftActive: true, bus: { lastLocationUpdate: new Date(now - 10000).toISOString() }, eta: { currentStop: { stopName: "Reported stop" }, nextStop: { stopName: "Next reported stop" }, etaMinutes: 5.4 }, gpsStatus: { state: "sharing" } };
 test("fresh API values display without inventing stops", async () => {
   const format = await display(), result = format(sample);
-  assert.equal(result.gps, "GPS On"); assert.equal(result.arrival, "5 min");
+  assert.equal(result.gps, "GPS Connected"); assert.equal(result.arrival, "5 min");
   assert.equal(result.currentLocation, "Reported stop"); assert.equal(result.nextStop, "Next reported stop");
   assert.equal(format({ ...sample, eta: {} }).currentLocation, "Not reported");
   assert.equal(format({ ...sample, eta: {} }).nextStop, "Not available");
@@ -21,12 +21,12 @@ test("inactive shifts never show live GPS or an arrival", async () => {
   const format = await display(), result = format({ ...sample, shiftActive: false });
   assert.equal(result.gps, "GPS Off"); assert.equal(result.arrival, "Not available"); assert.equal(result.currentLocation, "Reported stop");
 });
-test("GPS starting, weak and permission denied are distinct from GPS On", async () => {
+test("GPS starting, weak and permission denied are distinct from GPS Connected", async () => {
   const format = await display();
-  assert.equal(format({ ...sample, bus: {}, gpsStatus: { state: "starting" } }).gps, "GPS Starting");
+  assert.equal(format({ ...sample, bus: {}, gpsStatus: { state: "starting" } }).gps, "Finding your location");
   for (const state of ["error", "weak", "permission-denied"]) {
     const result = format({ ...sample, gpsStatus: { state } });
-    assert.equal(result.gps, state === "permission-denied" ? "Permission Denied" : "GPS Weak");
+    assert.equal(result.gps, state === "permission-denied" ? "Location Permission Required" : "Weak GPS Signal");
     assert.equal(result.currentLocation, "Reported stop"); assert.equal(result.arrival, "Not available");
   }
 });
@@ -34,7 +34,7 @@ test("stale, missing and future location timestamps cannot imply live data", asy
   const format = await display();
   for (const timestamp of [undefined, "invalid", new Date(now - 30001).toISOString(), new Date(now + 60000).toISOString()]) {
     const result = format({ ...sample, bus: { lastLocationUpdate: timestamp } });
-    assert.notEqual(result.gps, "GPS On"); assert.equal(result.arrival, "Not available");
+    assert.notEqual(result.gps, "GPS Connected"); assert.equal(result.arrival, "Not available");
   }
 });
 test("ETA display rejects unreasonable and invalid values without changing calculations", async () => {

@@ -4,122 +4,194 @@ import { usableDriverFix } from "../lib/transit/driverGps";
 import { gpsTraceId, gpsNow, gpsMark } from "../lib/transit/gpsDiagnostics";
 import { busService } from "../services/busService";
 
-const stoppedState = { state: "stopped", status: "Start your shift to share location", error: "" };
-const startingState = { state: "starting", status: "GPS Starting", error: "" };
 export const GPS_INTERVAL_MS = 5000;
+const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
+const delay = failures => Math.min(60000, GPS_INTERVAL_MS * 2 ** Math.min(failures, 4));
+const stopped = { state: "stopped" };
+const starting = { state: "starting" };
 
-export function useDriverLocation({ bus, enabled, onUpdate, onStatusChange }) {
- const [attempt, setAttempt] = useState(0);
- const [gps, setGps] = useState(() => enabled ? startingState : stoppedState);
- useEffect(() => {
-  if (!enabled || !bus?._id) return;
-  let active = true;
-  const report = next => { if (active) { setGps(next); onStatusChange(next.state, next.error); } };
-  queueMicrotask(() => { if (active) report(startingState); });
-  if (!window.isSecureContext || !navigator.geolocation) {
-   queueMicrotask(() => report({state:"error",status:"Location unavailable",error:"Location is unavailable. Open the secure Smart Safar site in your browser."}));
-   return () => { active = false; };
-  }
-  let busy = false, pending = null, lastSubmitted = 0, signalRevision = 0, lastUploadAt = 0;
-  let freshRequest = false;
-  let permissionDenied = false, accessEnded = false, previousCallback = null;
-  const controller = new AbortController();
-
-  // A bounded latest-fix slot, never a FIFO or a retry of a failed position.
-  async function drain() {
-   if (busy || (lastUploadAt && Date.now() - lastUploadAt < GPS_INTERVAL_MS)) return;
-   busy = true;
-   try {
-    while (pending && active && navigator.onLine && !permissionDenied && !accessEnded && (!lastUploadAt || Date.now() - lastUploadAt >= GPS_INTERVAL_MS)) {
-     const item = pending; pending = null;
-     const { coords, timestamp, traceId, receivedAt, revision } = item;
-     if (!usableDriverFix(item) || timestamp <= lastSubmitted) {
-      gpsMark(traceId,"pending_fix_expired_or_old"); continue;
-     }
-     lastSubmitted = timestamp;
-     lastUploadAt = Date.now();
-     const startedAt = gpsNow();
-     gpsMark(traceId,"upload_start",{slotWaitMs:startedAt-receivedAt,fixAgeMs:Date.now()-timestamp});
-     setGps(current => ({...current,status:"Sending location..."}));
-     try {
-      const updated = await busService.updateLocation(bus._id, {
-       ...(traceId ? {gpsTraceId:traceId} : {}),
-       latitude:coords.latitude, longitude:coords.longitude, timestamp, accuracy:coords.accuracy,
-       ...(Number.isFinite(coords.heading) && coords.heading >= 0 && coords.heading < 360 ? {heading:coords.heading} : {}),
-       ...(Number.isFinite(coords.speed) && coords.speed >= 0 && coords.speed <= 40 ? {speed:coords.speed*3.6} : {}),
-      }, {signal:controller.signal});
-      gpsMark(traceId,"http_response",{durationMs:gpsNow()-startedAt,serverElapsedMs:updated?._gpsTrace?.serverElapsedMs});
-      if (active && !permissionDenied && navigator.onLine && revision === signalRevision) {
-       onUpdate(updated); report({state:"sharing",status:"GPS On",error:""});
+export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusChange }) {
+  const [attempt, setAttempt] = useState(0);
+  const [gps, setGps] = useState(() => enabled ? starting : stopped);
+  useEffect(() => {
+    if (!enabled || !bus?._id) return;
+    let active = true, ready = false, blocked = false, watcher = null, generation = 0;
+    let pending = null, busy = false, controller, revision = 0, expiry;
+    let retryAt = 0, failures = 0, uploadFailures = 0, uploadAt = 0;
+    let lastSubmitted = 0, lastCallback = 0, confirmed = 0, accuracy;
+    let state = "starting";
+    function report(next, error = "") {
+      if (!active) return;
+      window.clearTimeout(expiry);
+      if (next === "sharing") {
+        expiry = window.setTimeout(() => report("weak"), Math.max(1, confirmed + options.timeout + 1 - Date.now()));
       }
-     } catch (error) {
-      gpsMark(traceId,"http_error",{durationMs:gpsNow()-startedAt,status:error.response?.status});
-      if (active) {
-       accessEnded = [401,403,404,409].includes(error.response?.status);
-       if (accessEnded || (!permissionDenied && revision === signalRevision)) {
-        report({state:accessEnded?"access-ended":"error",status:"GPS Weak",error:getLocationRequestError(error)});
-       }
-      }
-     }
+      state = next;
+      setGps({ state, error, accuracy });
+      onStatusChange(state, error);
     }
-   } finally {
-    busy = false;
-    if (!active || !navigator.onLine || permissionDenied || accessEnded) pending = null;
-   }
-  }
-  const acceptPosition = ({coords,timestamp}) => {
-   if (!active || permissionDenied || accessEnded) return;
-   const traceId = gpsTraceId(), receivedAt = gpsNow();
-   gpsMark(traceId,"gps_callback",{fixAgeMs:Date.now()-timestamp,callbackIntervalMs:previousCallback==null?0:receivedAt-previousCallback,accuracyMetres:coords.accuracy,hidden:document.visibilityState==="hidden"?1:0});
-   previousCallback = receivedAt;
-   if (!usableDriverFix({coords,timestamp})) {
-    gpsMark(traceId,"fix_rejected_quality"); signalRevision++;
-    report({state:"weak",status:"GPS signal weak",error:"Move to an open area and try again."}); return;
-   }
-   if (timestamp <= Math.max(lastSubmitted,pending?.timestamp || 0)) { gpsMark(traceId,"fix_rejected_order"); return; }
-   if (!navigator.onLine) { report({state:"error",status:"Check your internet",error:""}); return; }
-   if (pending) gpsMark(pending.traceId,"pending_fix_replaced");
-   pending = {coords,timestamp,traceId,receivedAt,revision:signalRevision};
-   if (busy) gpsMark(traceId,"waiting_for_upload_slot");
-   return drain();
-  };
-  const rejectPosition = error => {
-   if (!active) return;
-   signalRevision++;
-   permissionDenied = error.code === 1;
-   if (permissionDenied) pending = null;
-   report({state:permissionDenied?"permission-denied":"error",status:permissionDenied?"Permission Denied":"GPS Weak",
-    error:permissionDenied?"Allow location in your browser settings, then try again.":error.code===3?"Finding your location timed out. Try again with a clear GPS signal.":"Your device cannot determine its location. Check GPS settings and try again."});
-  };
-  const options = {enableHighAccuracy:true,maximumAge:0,timeout:20000};
-  const watcher = navigator.geolocation.watchPosition(acceptPosition, rejectPosition, options);
-  // Upload the newest usable fix on the documented five-second cadence.
-  // If watchPosition is quiet, request a fresh fix; never redate an old position.
-  const cadence = window.setInterval(() => {
-   if (!active || permissionDenied || accessEnded || !navigator.onLine) return;
-   if (pending) { drain(); return; }
-   if (!freshRequest) {
-    freshRequest = true;
-    navigator.geolocation.getCurrentPosition(position => { freshRequest = false; acceptPosition(position); }, error => { freshRequest = false; rejectPosition(error); }, options);
-   }
-  }, GPS_INTERVAL_MS);
-  const recover = () => { if (active && navigator.onLine && !permissionDenied && !accessEnded && document.visibilityState !== "hidden") setAttempt(value=>value+1); };
-  const offline = () => { signalRevision++; pending=null; if (!permissionDenied && !accessEnded) report({state:"error",status:"Check your internet",error:""}); };
-  window.addEventListener("offline",offline); window.addEventListener("online",recover); document.addEventListener("visibilitychange",recover);
-  return () => {
-   window.removeEventListener("offline",offline); window.removeEventListener("online",recover); document.removeEventListener("visibilitychange",recover);
-   active=false; pending=null; window.clearInterval(cadence); controller.abort(); navigator.geolocation.clearWatch(watcher);
-  };
- }, [enabled,attempt,bus?._id,onUpdate,onStatusChange]);
- function retryLocation() { setGps(startingState); onStatusChange("starting",""); setAttempt(value=>value+1); }
- return {gps:enabled?gps:stoppedState,retryLocation};
-}
-function getLocationRequestError(error) {
- if (!error.response) return "Unable to send your location. Check your connection and try again.";
- if (error.response.status===401) return "Your session has expired. Sign in again.";
- if (error.response.status===403) return "You no longer have permission to update this bus. Refresh your dashboard.";
- if (error.response.status===404) return "This bus is no longer available. Refresh your dashboard.";
- if (error.response.status===422) return "An older GPS fix was ignored. Waiting for a fresh location.";
- if (error.response.status===409) return "An active shift is required to share location.";
- return "Unable to send your location. Please try again.";
+    function clearWatch() {
+      generation++;
+      if (watcher !== null) navigator.geolocation.clearWatch(watcher);
+      watcher = null;
+    }
+    function suspend() {
+      clearWatch();
+      revision++;
+      pending = null;
+      retryAt = 0;
+      controller?.abort();
+    }
+    function offline() {
+      if (!active || blocked) return;
+      suspend();
+      report("offline");
+    }
+    function rejectPosition({ code }) {
+      suspend();
+      if (code === 1) {
+        blocked = true;
+        report("permission-denied", "Enable location in browser settings, then retry.");
+        return;
+      }
+      retryAt = Date.now() + delay(failures++);
+      report(code === 3 ? "weak" : "unavailable", "Retrying automatically.");
+    }
+    function startWatch() {
+      if (!active || !ready || blocked || watcher !== null || !navigator.onLine || document.visibilityState === "hidden") return;
+      retryAt = 0;
+      lastCallback = Date.now();
+      const token = ++generation;
+      if (state !== "sharing" || Date.now() - confirmed > options.timeout) report("starting");
+      try {
+        const id = navigator.geolocation.watchPosition(
+          fix => token === generation && acceptPosition(fix),
+          error => token === generation && rejectPosition(error), options);
+        if (token === generation) watcher = id;
+        else navigator.geolocation.clearWatch(id);
+      } catch (error) {
+        rejectPosition({ code: error.name === "SecurityError" ? 1 : 2 });
+      }
+    }
+
+    async function drain() {
+      if (!pending || busy || Date.now() < uploadAt || !active || blocked || !navigator.onLine) return;
+      const item = pending;
+      pending = null;
+      const { coords, timestamp, traceId, receivedAt } = item;
+      if (!usableDriverFix(item) || timestamp <= lastSubmitted) return;
+      busy = true;
+      lastSubmitted = timestamp;
+      uploadAt = Date.now() + GPS_INTERVAL_MS;
+      controller = new AbortController();
+      const startedAt = gpsNow();
+      gpsMark(traceId, "upload_start", { slotWaitMs: startedAt - receivedAt, fixAgeMs: Date.now() - timestamp });
+      try {
+        const updated = await busService.updateLocation(bus._id, {
+          ...(traceId ? { gpsTraceId: traceId } : {}),
+          latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracy: coords.accuracy,
+          ...(Number.isFinite(coords.heading) && coords.heading >= 0 && coords.heading < 360 ? { heading: coords.heading } : {}),
+          ...(Number.isFinite(coords.speed) && coords.speed >= 0 && coords.speed <= 40 ? { speed: coords.speed * 3.6 } : {}),
+        }, { signal: controller.signal });
+        gpsMark(traceId, "http_response", { durationMs: gpsNow() - startedAt, serverElapsedMs: updated?._gpsTrace?.serverElapsedMs });
+        if (!active || controller.signal.aborted || blocked || !navigator.onLine) return;
+        uploadFailures = 0;
+        onUpdate(updated);
+        confirmed = timestamp;
+        if (item.revision === revision) report(usableDriverFix(item) ? "sharing" : "weak");
+      } catch (error) {
+        const status = error.response?.status;
+        gpsMark(traceId, "http_error", { durationMs: gpsNow() - startedAt, status });
+        if (!active || controller.signal.aborted || blocked) return;
+        if ([401, 403, 404].includes(status)) {
+          blocked = true;
+          suspend();
+          report("access-ended", status === 401 ? "Sign in again." : "Check your shift and bus assignment.");
+        } else if (!navigator.onLine) offline();
+        else if (status === 422 || status === 400) {
+          report("rejected", "Waiting for a newer valid position.");
+        } else {
+          uploadAt = Date.now() + delay(uploadFailures++);
+          report(error.response?.data?.code === "DATABASE_UNAVAILABLE" ? "database" : "server", "Upload paused. Retrying automatically.");
+        }
+      } finally {
+        busy = false;
+        if (pending) void drain();
+      }
+    }
+    function acceptPosition({ coords, timestamp }) {
+      const traceId = gpsTraceId(), receivedAt = gpsNow();
+      gpsMark(traceId, "gps_callback", { fixAgeMs: Date.now() - timestamp, callbackIntervalMs: Date.now() - lastCallback,
+        accuracyMetres: coords?.accuracy, hidden: document.visibilityState === "hidden" ? 1 : 0 });
+      if (timestamp <= Math.max(lastSubmitted, pending?.timestamp || 0)) return;
+      lastCallback = Date.now();
+      accuracy = Number.isFinite(coords?.accuracy) && coords.accuracy >= 0 ? Math.round(coords.accuracy) : undefined;
+      if (!usableDriverFix({ coords, timestamp })) {
+        revision++;
+        report("weak");
+        return;
+      }
+      failures = 0;
+      if (!navigator.onLine) return offline();
+      if (state !== "sharing" && state !== "server" && state !== "database") report("starting");
+      if (pending) gpsMark(pending.traceId, "pending_fix_replaced");
+      pending = { coords, timestamp, traceId, receivedAt, revision };
+      return drain();
+    }
+    function recover() {
+      if (!active || blocked || !navigator.onLine || document.visibilityState === "hidden") return;
+      if (watcher !== null && Date.now() - lastCallback >= (state === "starting" ? options.timeout : 20000)) clearWatch();
+      if (watcher === null && Date.now() >= retryAt) startWatch();
+      if (state === "sharing" && Date.now() - confirmed > options.timeout) report("weak");
+    }
+    queueMicrotask(async () => {
+      if (!active) return;
+      if (!window.isSecureContext || !navigator.geolocation) {
+        blocked = true;
+        report("unavailable", "Use HTTPS and a browser with location support.");
+        return;
+      }
+      if (navigator.permissions?.query) {
+        try {
+          const permission = await navigator.permissions.query({ name: "geolocation" });
+          if (!active) return;
+          if (permission.state === "denied") return rejectPosition({ code: 1 });
+        } catch {
+          // Browsers without a geolocation permission descriptor report denial via the watch.
+        }
+      }
+      if (!active) return;
+      ready = true;
+      if (!navigator.onLine) offline();
+      else startWatch();
+    });
+    const cadence = window.setInterval(() => {
+      if (!active || blocked || !navigator.onLine) return;
+      if (pending) void drain();
+      if (state === "sharing" && Date.now() - confirmed > options.timeout) report("weak");
+      if (document.visibilityState === "hidden") return;
+      if (watcher === null) {
+        if (Date.now() >= retryAt) startWatch();
+      } else if (Date.now() - lastCallback >= options.timeout) {
+        rejectPosition({ code: 3 });
+      } else if (state === "sharing" && Date.now() - lastCallback >= 20000) {
+        // Stationary devices may suppress callbacks. Refresh before expiry, never overlap requests.
+        clearWatch();
+        startWatch();
+      }
+    }, GPS_INTERVAL_MS);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
+    return () => {
+      active = false;
+      suspend();
+      window.clearTimeout(expiry);
+      window.clearInterval(cadence);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
+    };
+  }, [enabled, attempt, bus?._id, shiftId, onUpdate, onStatusChange]);
+  return { gps: enabled ? gps : stopped, retryLocation: () => setAttempt(value => value + 1) };
 }

@@ -5,23 +5,23 @@ async function load(file, deps = {}, globals = {}) {
   await mod.link(name => { const values = deps[name]; return new vm.SyntheticModule(Object.keys(values), function() { for(const key of Object.keys(values)) this.setExport(key, values[key]); }, { context }); });
   await mod.evaluate(); return mod.namespace;
 }
-async function setup({ enabled = true, now = () => Date.now(), upload = async () => ({ _id: "bus", lastLocationUpdate: new Date().toISOString() }) } = {}) {
+async function setup({ permissions, enabled = true, now = () => Date.now(), upload = async () => ({ _id: "bus", lastLocationUpdate: new Date().toISOString() }) } = {}) {
   let offset = 0;
   const ClockDate = class extends Date { static now() { return now() + offset; } };
   const model = await load("lib/transit/driverGps.js", {}, { Date: ClockDate });
   const diagnostics = await load("lib/transit/gpsDiagnostics.js", {}, { process: { env: { NODE_ENV: "test" } }, performance });
-  let cadence;
+  let cadence, options, peak = 0;
   let effect, success, failure, cleanup, watches = 0, clears = 0, retries = 0, signal;
   const calls = [], states = [], updates = [], events = {};
-  const window = { setInterval: (fn, ms) => { assert.equal(ms, 5000); cadence = fn; return 1; }, clearInterval: () => { cadence = null; }, isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
-  const navigator = { onLine: true, geolocation: { getCurrentPosition: () => {}, watchPosition: (ok, fail) => { watches++; success = ok; failure = fail; return 7; }, clearWatch: () => clears++ } };
+  const window = { setTimeout: () => 1, clearTimeout: () => {}, setInterval: (fn, ms) => { assert.equal(ms, 5000); cadence = fn; return 1; }, clearInterval: () => { cadence = null; }, isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
+  const navigator = { permissions, onLine: true, geolocation: { watchPosition: (ok, fail, opts) => { options = opts; watches++; peak = Math.max(peak, watches - clears); success = ok; failure = fail; return 7; }, clearWatch: () => clears++ } };
   const document = { visibilityState: "visible", addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
   let stateIndex = 0;
   const react = { useState: initial => { const index = stateIndex++; return [typeof initial === "function" ? initial() : initial, () => { if (index === 0) retries++; }]; }, useEffect: fn => effect = fn };
   const hook = await load("hooks/useDriverLocation.js", { react, "../lib/transit/gpsDiagnostics": diagnostics, "../lib/transit/driverGps": model, "../services/busService": { busService: { updateLocation: async (...args) => { calls.push(args); signal = args[2].signal; return upload(); } } } }, { window, navigator, document, Date: ClockDate });
   hook.useDriverLocation({ bus: { _id: "bus" }, enabled, onUpdate: value => updates.push(value), onStatusChange: state => states.push(state) });
-  cleanup = effect(); await Promise.resolve();
-  return { tick: async () => { offset += 5000; cadence?.(); await new Promise(resolve=>setImmediate(resolve)); }, calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
+  cleanup = effect(); await Promise.resolve(); await Promise.resolve();
+  return { document, options: () => options, peak: () => peak, callback: () => success, tick: async () => { offset += 5000; cadence?.(); await new Promise(resolve=>setImmediate(resolve)); }, calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
 }
 const fix = () => ({ timestamp: Date.now(), coords: { latitude: 31.4, longitude: 73.1, accuracy: 12, speed: 5 } });
 test("one watcher, confirmed uploads, units, and cleanup", async () => {
@@ -43,8 +43,8 @@ test("denied permission does not auto-reprompt on reconnect or resume", async ()
   assert.equal(rig.states.at(-1), "permission-denied"); assert.equal(rig.retries(), 0); rig.cleanup();
 });
 test("network recovery is event-driven; lost authorization stops uploads", async () => {
-  const rig = await setup(); rig.navigator.onLine = false; rig.events.offline(); assert.equal(rig.states.at(-1), "error"); await rig.success(fix());
-  assert.equal(rig.calls.length, 0); rig.navigator.onLine = true; rig.events.online(); assert.equal(rig.retries(), 1); rig.cleanup();
+  const rig = await setup(); rig.navigator.onLine = false; rig.events.offline(); assert.equal(rig.states.at(-1), "offline"); await rig.success(fix());
+  assert.equal(rig.calls.length, 0); rig.navigator.onLine = true; rig.events.online(); assert.equal(rig.watches(), 2); rig.cleanup();
   const denied = await setup({ upload: async () => { throw { response: { status: 403 } }; } });
   await denied.success(fix()); await denied.success(fix());
   assert.equal(denied.calls.length, 1); assert.equal(denied.states.at(-1), "access-ended"); denied.cleanup();
@@ -100,7 +100,7 @@ test("slow upload retains the latest valid fix instead of waiting for another GP
 
 test("pending fixes are cleared on offline, denied permission, shift cleanup and revoked access",async()=>{
  for(const mode of ["offline","permission","cleanup","access"]){
-  let release;const rig=await setup({upload:()=>new Promise((resolve,reject)=>release=()=>mode==="access"?reject({response:{status:409}}):resolve({_id:"bus"}))});
+  let release;const rig=await setup({upload:()=>new Promise((resolve,reject)=>release=()=>mode==="access"?reject({response:{status:403}}):resolve({_id:"bus"}))});
   const t=Date.now()-3000;const first=rig.success({...fix(),timestamp:t});await rig.success({...fix(),timestamp:t+1000});
   if(mode==="offline"){rig.navigator.onLine=false;rig.events.offline();}
   if(mode==="permission")rig.failure({code:1});
@@ -139,6 +139,79 @@ test("offline recovery does not drain an old queued position after reconnect",as
  const t=Date.now()-2000,first=rig.success({...fix(),timestamp:t});
  await rig.success({...fix(),timestamp:t+1000});
  rig.navigator.onLine=false;rig.events.offline();
- rig.navigator.onLine=true;rig.events.online();assert.equal(rig.retries(),1);
+ rig.navigator.onLine=true;rig.events.online();assert.equal(rig.watches(),2);
  release({_id:"bus"});await first;assert.equal(rig.calls.length,1);rig.cleanup();
+});
+
+test("slow first fix has a full 30 seconds and retries back off without overlap", async () => {
+  const rig = await setup();
+  assert.equal(rig.options().timeout, 30000);
+  assert.equal(rig.options().enableHighAccuracy, true);
+  assert.equal(rig.options().maximumAge, 0);
+  const obsolete = rig.callback();
+  for (let i=0; i<5; i++) await rig.tick();
+  assert.equal(rig.states.at(-1), "starting");
+  assert.equal(rig.watches(), 1);
+  rig.failure({code:3});
+  assert.equal(rig.states.at(-1), "weak");
+  await rig.tick();
+  assert.equal(rig.watches(), 2);
+  await obsolete(fix());
+  assert.equal(rig.calls.length, 0);
+  rig.failure({code:2});
+  assert.equal(rig.states.at(-1), "unavailable");
+  await rig.tick();
+  assert.equal(rig.watches(), 2);
+  await rig.tick();
+  assert.equal(rig.watches(), 3);
+  await rig.success({...fix(), timestamp:Date.now()+39000});
+  assert.equal(rig.states.at(-1), "sharing");
+  assert.equal(rig.peak(), 1);
+  rig.cleanup();
+});
+test("foreground recovery expires silent telemetry and ignores repeated events", async () => {
+  const rig = await setup();
+  await rig.success(fix());
+  rig.document.visibilityState="hidden";
+  for(let i=0;i<7;i++) await rig.tick();
+  assert.equal(rig.states.at(-1),"weak");
+  assert.equal(rig.watches(),1);
+  rig.document.visibilityState="visible";
+  rig.events.visibilitychange(); rig.events.visibilitychange(); rig.events.online();
+  assert.equal(rig.watches(),2);
+  assert.equal(rig.peak(),1);
+  rig.cleanup();
+  assert.equal(rig.clears(),2);
+});
+test("network, transaction conflict and database errors do not revoke authorization or restart GPS", async () => {
+  for(const [response,expected] of [[undefined,"server"],[{status:409},"server"],[{status:503,data:{code:"DATABASE_UNAVAILABLE"}},"database"]]){
+    const rig=await setup({upload:async()=>{throw {response};}});
+    await rig.success(fix());
+    assert.equal(rig.states.at(-1),expected);
+    assert.equal(rig.clears(),0);
+    rig.cleanup();
+  }
+});
+test("continuous movement uploads only the latest valid capture each interval", async () => {
+  const base=Date.now();
+  const rig=await setup({now:()=>base});
+  for(let i=0;i<4;i++){
+    await rig.success({...fix(),timestamp:base+i*5000-100});
+    await rig.success({...fix(),timestamp:base+i*5000});
+    await rig.tick();
+  }
+  assert.equal(rig.calls.length,5);
+  assert.equal(rig.calls.at(-1)[1].timestamp,base+15000);
+  assert.equal(rig.peak(),1);
+  rig.cleanup();
+});
+
+test("a previously denied browser permission never starts a watch", async () => {
+  const rig=await setup({permissions:{query:async()=>({state:"denied"})}});
+  rig.events.online();
+  rig.events.visibilitychange();
+  await rig.tick();
+  assert.equal(rig.states.at(-1),"permission-denied");
+  assert.equal(rig.watches(),0);
+  rig.cleanup();
 });

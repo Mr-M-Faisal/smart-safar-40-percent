@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "../common/SmartLink";
 import { BusFront, Clock3, Flag, LocateFixed, MapPin, Navigation, Square, Play, RefreshCw } from "lucide-react";
 import { Button } from "../common/Button";
 import { Card } from "../common/Card";
@@ -20,7 +19,7 @@ export function DriverStatusCard({ minimal = false, compact = false, onRefresh, 
   }, []);
   const display = driverDisplay({ bus, eta, shiftActive, gpsStatus, errors, now });
   const busy = Boolean(shiftBusy);
-  const gpsTone = display.gps === "GPS On" ? "success" : display.gps === "GPS Weak" || display.gps === "GPS Starting" ? "warning" : gpsStatus?.state === "permission-denied" || gpsStatus?.state === "access-ended" ? "danger" : "muted";
+  const { gpsTone } = display;
   function requestShift() {
     if (busy) return;
     requestedShift.current = shiftActive;
@@ -30,7 +29,7 @@ export function DriverStatusCard({ minimal = false, compact = false, onRefresh, 
     dialog.current?.close();
     if (requestedShift.current === shiftActive && !busy && (shiftActive || hasRouteAssignment)) onShift();
   }
-  if (compact) return <div className="driver-track-status" role="status"><strong>{bus.busNumber}</strong><span data-driver-tone={gpsTone}>{display.gps}</span><span data-driver-tone={shiftActive ? "success" : "muted"}>{shiftActive ? "On Duty" : "Off Duty"}</span></div>;
+  if (compact) return <div className="driver-track-status" role="status"><strong>{bus.busNumber}</strong><span className="inline-flex items-center gap-2" data-driver-tone={gpsTone}><span className="size-2 rounded-full bg-current" aria-hidden="true" />{display.gps}</span><span data-driver-tone={shiftActive ? "success" : "muted"}>{shiftActive ? "On Duty" : "Off Duty"}</span></div>;
   return <Card treatment="operational" id="driver-shift" aria-label="Your bus and shift" className={minimal ? "driver-status-card driver-simple-card driver-shift-panel driver-operations-panel" : "driver-status-card driver-simple-card mt-4 p-4 sm:p-6"}>
     {minimal ? <header className="driver-shift-heading"><div><p className="driver-assigned-label">Assigned Bus</p><h1>{bus.busNumber}</h1><p className="driver-assigned-route">{errors.route ? "Route unavailable" : route?.routeName || bus.route?.routeName || "No route assigned"}</p></div><span data-driver-tone={shiftActive ? "success" : "muted"}>{shiftActive ? "On Duty" : "Off Duty"}</span><button type="button" className="driver-shift-refresh" aria-label="Refresh shift information" title="Refresh shift information" disabled={refreshing || busy} onClick={onRefresh}><RefreshCw size={19} aria-hidden="true" /></button></header> : <div className="driver-simple-heading"><span className="driver-bus-icon"><BusFront size={40} aria-hidden="true" /></span><div><p>Assigned Bus</p><h2>{bus.busNumber}</h2><p>{errors.route ? "Route unavailable" : route?.routeName || bus.route?.routeName || "No route assigned"}</p></div></div>}
     {!minimal && <div className="driver-simple-status" role="status"><span><Clock3 size={20} aria-hidden="true" />{shiftActive ? "On Duty" : "Off Duty"}</span><span><LocateFixed size={20} aria-hidden="true" />{display.gps}</span></div>}
@@ -40,8 +39,7 @@ export function DriverStatusCard({ minimal = false, compact = false, onRefresh, 
       <StatusDetail icon={Clock3} label="Arrival Time" value={minimal && display.arrival === "Calculating..." ? "Not available" : display.arrival} />
       <StatusDetail icon={Navigation} label="Direction" value={direction === "return" ? "Return" : "Outbound"} description={!minimal && route ? directionLabel : null} />
     </dl>
-    {minimal && <div className="driver-shift-footer" role="status"><span data-driver-tone={gpsTone}><LocateFixed size={19} aria-hidden="true" />{display.gps}</span><span>{shiftActive ? "Shift started" : "Shift not started"}</span></div>}
-    {gpsStatus?.state === "permission-denied" && <Link className="driver-location-link" href="/driver/tracking">Allow Location</Link>}
+    {minimal && <div className="driver-shift-footer" role="status"><span data-driver-tone={gpsTone}><span className="size-2 rounded-full bg-current" aria-hidden="true" />{display.gps}</span><span>{shiftActive ? "Shift started" : "Shift not started"}</span></div>}
     {!minimal && !shiftActive && <p className="mt-4 text-base text-[var(--muted)]">Start your shift to share your location.</p>}
     {onShift && <Button ref={shiftButton} type="button" variant={shiftActive ? "danger" : "primary"} disabled={busy || (!shiftActive && !hasRouteAssignment)} onClick={requestShift} aria-busy={busy} className="mt-4 min-h-14 w-full gap-2 text-lg">
       {shiftActive ? <Square size={22} aria-hidden="true" /> : <Play size={22} aria-hidden="true" />}

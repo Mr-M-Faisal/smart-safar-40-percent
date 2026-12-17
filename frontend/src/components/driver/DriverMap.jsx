@@ -12,7 +12,7 @@ import { isValidPosition } from "../../lib/transit/coordinates";
 
 import { canFollowBus } from "../../lib/transit/mapHeading";
 
-export function DriverMap({ bus, route, direction, stops, nextStopId, connection }) {
+export function DriverMap({ bus, route, direction, stops, nextStopId, connection, stale }) {
   const [followId, setFollowId] = useState(null);
   const following = followId === bus._id;
   const busPosition = useMemo(() => getBusPosition(bus), [bus]);
@@ -54,7 +54,7 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
         zoom={14}
         className="h-[min(60vh,560px)] min-h-80 rounded-xl"
       >
-        <MapViewport positions={mapPositions} focusKey={focusKey} followPosition={connection === "Connected" && canFollowBus(followId, bus) ? busPosition : null} onFollowSuspend={() => setFollowId(null)} />
+        <MapViewport positions={mapPositions} focusKey={focusKey} followPosition={!stale && connection === "Connected" && canFollowBus(followId, bus) ? busPosition : null} onFollowSuspend={() => setFollowId(null)} />
         <RoutePolyline positions={roadPositions} />
         {mappedStops.map((stop) => (
           <StopMarker
@@ -66,11 +66,11 @@ export function DriverMap({ bus, route, direction, stops, nextStopId, connection
             }}
           />
         ))}
-        {busPosition && <BusMarker position={busPosition} bus={bus} />}
+        {busPosition && <BusMarker position={busPosition} bus={bus} stale={stale} />}
         <MapControls
           onToggleFollow={() => setFollowId(following ? null : bus._id)}
           followActive={following}
-          followDisabled={!following && (connection !== "Connected" || !canFollowBus(bus._id, bus))}
+          followDisabled={!following && (stale || connection !== "Connected" || !canFollowBus(bus._id, bus))}
           onShowAll={(map) => { setFollowId(null); if (mapPositions.length) map.fitBounds(mapPositions, { padding: [32, 32], maxZoom: 15 }); }}
         />
       </ClientTransitMap>

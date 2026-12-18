@@ -1,206 +1,275 @@
 <a id="top"></a>
-
 <p align="center">
-  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/">
-    <img src="docs/smart-safar/route.svg" width="100%" alt="Smart Safar • Real-time bus tracking for Faisalabad. Demo route 01 connects Clock Tower and Railway Station.">
-  </a>
+  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/"><img src="./route.svg" width="100%" alt="Smart Safar - Real-time public transit tracking"></a>
 </p>
 
 <p align="center">
-  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/"><img src="https://img.shields.io/badge/OPEN%20APP-0759B5?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white" alt="Open Smart Safar"></a>
-  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/routes"><img src="https://img.shields.io/badge/ROUTES-0A345A?style=for-the-badge&amp;logo=openstreetmap&amp;logoColor=white" alt="Find a route"></a>
-  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/live-map"><img src="https://img.shields.io/badge/LIVE%20MAP-E57010?style=for-the-badge&amp;logo=leaflet&amp;logoColor=white" alt="Live bus map"></a>
+  <img src="./docs/readme/status/project.svg" alt="Smart Safar · Final Year Project"> <img src="./docs/readme/status/phase.svg" alt="Phase 1 · 40% Milestone"><br>
+  <img src="./docs/readme/status/cloud.svg" alt="AWS · JavaScript"> <img src="./docs/readme/status/data.svg" alt="MongoDB · Socket.IO">
 </p>
 
 <p align="center">
-  <a href="#demo-trip">Demo trip</a> &nbsp;·&nbsp;
-  <a href="#aws-architecture">AWS</a> &nbsp;·&nbsp;
-  <a href="#developer-guide">Setup</a> &nbsp;·&nbsp;
-  <a href="#team">Team</a>
+  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/"><img src="./docs/readme/actions/live.svg" alt="Open Live Application"></a>
+  <a href="#project-highlights"><img src="./docs/readme/actions/features.svg" alt="Explore Features"></a>
+  <a href="#aws-cloud-architecture"><img src="./docs/readme/actions/aws.svg" alt="AWS Architecture"></a>
+  <a href="#getting-started"><img src="./docs/readme/actions/install.svg" alt="Installation Guide"></a>
+  <a href="#development-team"><img src="./docs/readme/actions/team.svg" alt="Development Team"></a>
 </p>
 
-**Where’s my bus?** Smart Safar shows passengers where a bus is and when it should reach the next stop. Drivers share GPS from their phones during a shift, so each bus can run without a dedicated tracker.
+**Quick navigation** · [Modules](#core-system-modules) · [Preview](#application-preview) · [Tracking](#how-smart-safar-works) · [Demo trip](#live-demo-trip) · [Stack](#technology-stack) · [Pipeline](#cicd-deployment-pipeline) · [Configuration](#environment-configuration) · [Testing](#testing-and-quality-assurance) · [Roadmap](#development-roadmap)
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <img src="frontend/public/images/cards/transit-stop.webp" width="100%" alt="Roadside bus shelter">
-      <br><strong>Passengers</strong><br>
-      Find stops and follow a bus without signing in.
-    </td>
-    <td width="33%" valign="top">
-      <img src="frontend/public/images/cards/transit-live.webp" width="100%" alt="City bus on the road">
-      <br><strong>Drivers</strong><br>
-      Start a shift and share GPS from your phone.
-    </td>
-    <td width="33%" valign="top">
-      <img src="frontend/public/images/cards/transit-fleet.webp" width="100%" alt="A bus in the city fleet">
-      <br><strong>Admins</strong><br>
-      Plan routes, assign drivers and track the fleet.
-    </td>
-  </tr>
-</table>
+## Project overview
 
-## Demo trip
+**Where is my bus, and when will it reach my stop?** Smart Safar helps passengers in Faisalabad answer both questions. A driver shares GPS readings from a phone during an authorized shift. Passengers can follow the bus without signing in, and administrators manage the routes, vehicles and assignments behind the map.
 
-**Clock Tower → Railway Station**
-
-Follow bus `DEMO-111` on route `DEMO-01` in the local demo. Open the passenger map in one browser and the driver dashboard in another.
-
-| During the trip | What passengers see |
-| :--- | :--- |
-| **Shift starts** | The bus appears after the driver shares the first valid GPS reading. |
-| **Bus moves** | The marker moves as updates arrive. The next-stop estimate uses the remaining road distance and recent speeds. |
-| **At the terminal** | The bus switches to the return route automatically. One-way streets can change the path back. |
-| **Shift ends** | The bus disappears from the live map without a page refresh. |
-
-> **Looking for a live bus?** A bus appears when its driver starts a shift and shares a fresh location. The sample trip runs locally, so the public map can be empty between demonstrations.
-
-<details>
-<summary><strong>GPS quality and connection recovery</strong></summary>
-
-- The [driver app](frontend/src/hooks/useDriverLocation.js) uploads a fresh reading up to once every **5 seconds**. It keeps the newest usable reading while an upload is in progress.
-- The [API](backend/src/controllers/busController.js) checks the assigned driver, active shift and capture time before saving a position. Socket.IO then delivers the update to viewers following that bus.
-- The [live map](frontend/src/lib/transit/liveTelemetry.js) treats positions older than **30 seconds** as stale. On reconnect, the [client](frontend/src/lib/socket/socket.js) resubscribes and retrieves the last saved position.
-- The [routing service](backend/src/services/routeGeometryService.js) requests separate outbound and return paths from OSRM. Arrival estimates can be unavailable when the road path or speed data is insufficient.
-
-</details>
-
-## AWS architecture
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Next.js-141D2B?style=flat-square&amp;logo=nextdotjs&amp;logoColor=white" alt="Next.js">
-  <img src="https://img.shields.io/badge/React-103B5F?style=flat-square&amp;logo=react&amp;logoColor=61DAFB" alt="React">
-  <img src="https://img.shields.io/badge/Node.js-176443?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js">
-  <img src="https://img.shields.io/badge/Socket.IO-212B38?style=flat-square&amp;logo=socketdotio&amp;logoColor=white" alt="Socket.IO">
-  <img src="https://img.shields.io/badge/MongoDB-076647?style=flat-square&amp;logo=mongodb&amp;logoColor=white" alt="MongoDB">
-  <img src="https://img.shields.io/badge/Leaflet-176663?style=flat-square&amp;logo=leaflet&amp;logoColor=white" alt="Leaflet">
-  <img src="https://img.shields.io/badge/AWS-232F3E?style=flat-square&amp;logo=amazonwebservices&amp;logoColor=FF9900" alt="AWS">
-</p>
-
-**Amplify** builds the web app from GitHub. **CodePipeline** sends the backend to **CodeBuild** for unit tests and packaging, then deploys it to **Elastic Beanstalk**. The browser uses **CloudFront** for API calls and live Socket.IO updates.
-
-<p align="center">
-  <img src="docs/smart-safar/aws.svg" width="100%" alt="GitHub sends frontend changes to Amplify and backend changes through CodePipeline and CodeBuild to Elastic Beanstalk. The browser receives the app from Amplify and connects through CloudFront to the backend, which reads and writes data in MongoDB Atlas.">
-</p>
-
-<p align="center">
-  <a href="amplify.yml">Amplify</a> &nbsp;·&nbsp;
-  <a href="buildspec.yml">CodeBuild</a> &nbsp;·&nbsp;
-  <a href="https://d9qdafijxy97z.cloudfront.net/">API status</a>
-</p>
-
-<details>
-<summary><strong>Explore the codebase</strong></summary>
-
-| Component | Where to start |
+| Project | Smart Safar – Smart Public Transit Tracking System |
 | --- | --- |
-| Web app | [Next.js pages](frontend/src/app/) and [React components](frontend/src/components/) use Tailwind CSS. The [installable app](frontend/src/app/manifest.js) opens on the live map. |
-| Mapping | [Live bus map](frontend/src/components/live-map/) uses Leaflet and OpenStreetMap. [Route geometry](backend/src/services/routeGeometryService.js) comes from OSRM. |
-| Backend | [Express and Socket.IO](backend/src/server.js) serve REST requests and live events. [JWT middleware](backend/src/middleware/auth.js) checks access to protected actions. |
-| Storage | [Mongoose models](backend/src/models/) represent users, buses, routes, stops, stop order and shifts. |
+| Type | BS Software Engineering Final Year Project |
+| University | NUML Faisalabad |
+| Phase | Phase 1 · 40% FYP evaluation |
+| Status | In development · Initial tracking milestone |
+| City | Faisalabad, Pakistan |
+| Hosting | AWS Amplify and Elastic Beanstalk |
+| Live application | [Open the Phase 1 site](https://main.d6qjwkd8cjbfb.amplifyapp.com/) |
+
+## Project highlights
+
+| Passenger experience | Fleet operations |
+| --- | --- |
+| ⌖ Find a route or stop before leaving | ◉ Share GPS from a phone without a dedicated tracker |
+| ↗ Follow a moving bus via Socket.IO | ⏱ Limit reporting to an active driver shift |
+| ◷ Check the next arrival when data permits | ⇄ Switch direction at the terminal |
+
+## Core system modules
+
+<p align="center">
+  <img src="./docs/readme/modules/passenger.svg" width="254" alt="Passenger — find routes and stops, track live buses and check arrivals">
+  <img src="./docs/readme/modules/driver.svg" width="254" alt="Driver — review assignments, start and end shifts, share GPS">
+  <img src="./docs/readme/modules/admin.svg" width="254" alt="Administrator — manage buses and drivers, edit routes and stops, assign drivers">
+</p>
+
+## Application preview
+
+<p align="center">
+  <a href="./docs/readme/screenshots/about.webp"><img src="./docs/readme/screenshots/about-preview.svg" width="380" alt="About Smart Safar — public introduction and route links"></a>
+  <a href="./docs/readme/screenshots/login.webp"><img src="./docs/readme/screenshots/login-preview.svg" width="380" alt="Account sign-in — email and password form with public browsing option"></a>
+</p>
+
+Select either view to open the full capture. The [route directory](https://main.d6qjwkd8cjbfb.amplifyapp.com/routes) and [live map](https://main.d6qjwkd8cjbfb.amplifyapp.com/live-map) are public.
+
+## How Smart Safar works
+
+~~~mermaid
+flowchart TD
+  A[Driver signs in and starts an assigned shift] --> B[Phone captures GPS]
+  B --> C{API checks driver, shift and fix}
+  C -->|Invalid| D[Reject update]
+  C -->|Valid| E[Save latest position in MongoDB]
+  E --> F[Socket.IO sends locationUpdate]
+  F --> G[Passenger map updates position and ETA when available]
+  G -->|Next reading| B
+  G -->|Driver ends shift| H[Remove bus from live map]
+~~~
+
+<details>
+<summary><strong>GPS timing, validation, reconnects and arrival estimates</strong></summary>
+
+- The [driver hook](frontend/src/hooks/useDriverLocation.js) sends the first fresh fix immediately, then targets a **five-second** upload interval. It keeps the newest usable reading while an upload is in flight. Browser permissions and background throttling can interrupt updates.
+- The [API](backend/src/controllers/busController.js) checks the assigned driver, active shift and location quality. It rejects readings that predate the shift or an accepted fix. After saving, it sends `locationUpdate` to viewers following the bus.
+- The [map](frontend/src/lib/transit/liveTelemetry.js) marks readings older than **30 seconds** as stale. On reconnect the [socket client](frontend/src/lib/socket/socket.js) sends `watchBus` again for each subscription to recover the saved position.
+- [OSRM routing](backend/src/services/routeGeometryService.js) computes outbound and return paths separately. One-way streets can change the return journey. Next-stop estimates use remaining road distance and recent speeds. Insufficient geometry or speed data can leave the estimate unavailable.
 
 </details>
 
-## Developer guide
+## Live demo trip
 
-Use **Node.js 22**, npm and a separate MongoDB Atlas database or local replica set. Shift and assignment changes use transactions.
+**Clock Tower → Railway Station** · Bus `DEMO-111` · Route `DEMO-01`
+
+> **An empty map can be normal.** The local demo creates an assigned bus without an active shift or simulated traffic. The public site has separate data. A vehicle needs a reporting driver and a fresh GPS fix to appear.
+
+1. **Prepare a local database.** Follow [Getting started](#getting-started) with an empty development database. Double-check both database settings. Temporarily add `PHASE1_SEED_CONFIRM=independent-university-database` to `backend/.env`.
+2. **Create the trip.** From the repository root run `npm run seed:demo --prefix backend` once. The [seed script](backend/scripts/seed-phase1.js) refuses nonempty databases. Save the generated password privately and remove the confirmation setting. It creates two stops, three test accounts and the assigned bus.
+3. **Open two sessions.** Find `DEMO-01` in [local routes](http://localhost:3000/routes) and open the [passenger map](http://localhost:3000/live-map). In a separate browser session sign in using the generated driver account.
+4. **Start the shift.** Use the browser’s location simulator with the Clock Tower fixture from the seed script. Grant location access, start the shift and wait for the first accepted reading.
+5. **Follow the bus.** Move the simulated position along the route toward Railway Station. Watch the marker and next-stop estimate. At the terminal, check that the direction changes automatically.
+6. **End the shift.** Confirm the bus disappears from the passenger map without refreshing.
+
+## Technology stack
+
+| Layer | Components |
+| --- | --- |
+| <img src="https://skillicons.dev/icons?i=react" width="24" alt="React"> Web | Next.js 16, React 19, JavaScript, Tailwind CSS 4 |
+| <img src="https://skillicons.dev/icons?i=nodejs" width="24" alt="Node.js"> API | Node.js, Express 5, REST, Socket.IO, JWT |
+| <img src="https://skillicons.dev/icons?i=mongodb" width="24" alt="MongoDB"> Data | MongoDB, Mongoose, MongoDB Atlas |
+| ⌖ Maps | Browser Geolocation API, GPS, Leaflet, React Leaflet, OpenStreetMap, OSRM |
+| <img src="https://skillicons.dev/icons?i=aws" width="24" alt="AWS"> Cloud | AWS Amplify, Elastic Beanstalk, CloudFront |
+| <img src="https://skillicons.dev/icons?i=git" width="24" alt="Git"> Delivery | Git, GitHub, npm, CodePipeline, CodeBuild |
+
+## AWS cloud architecture
+
+<img src="./aws.svg" width="100%" alt="Smart Safar AWS Cloud Architecture">
+
+| Service | Role in the documented architecture |
+| --- | --- |
+| Amplify | Builds and hosts the Next.js frontend. |
+| CloudFront | Provides HTTPS access to the API and forwards Socket.IO polling and WebSocket upgrades. |
+| Elastic Beanstalk / EC2 | Runs the Node.js service on the application instance. A single instance keeps in-memory socket rooms together. |
+| CodePipeline / CodeBuild | Coordinates backend releases and runs the checks that precede packaging. |
+| IAM | Service roles grant AWS services the permissions needed to build and deploy. Account policies are managed outside this repository. |
+| MongoDB Atlas | Hosts application data separately from AWS-managed database services. |
+
+## CI/CD deployment pipeline
+
+~~~mermaid
+flowchart TD
+  G[GitHub main] --> A[Amplify frontend build]
+  A --> B[Lint, test and build Next.js]
+  B --> C[Hosted frontend]
+  G --> P[CodePipeline]
+  P --> Q[CodeBuild checks and packages backend]
+  Q --> R[Manual release approval]
+  R --> S[Elastic Beanstalk]
+  S --> T[Running Node.js API]
+~~~
+
+The diagram follows the repository’s [pipeline example](deployment/codepipeline.example.json). Changes on the connected branch start separate build paths. The example includes **manual backend approval**. Live trigger filters, service roles and approval settings require AWS console access to confirm.
 
 <details>
-<summary><strong>01 &nbsp; Install and run locally</strong></summary>
+<summary><strong>Build steps and runtime configuration</strong></summary>
 
-```bash
+- [amplify.yml](amplify.yml) is a candidate configuration. It runs `npm ci`, lint, frontend tests and a production build under `frontend/`, then publishes `.next`. Verify Next.js 16 support before using this configuration.
+- [buildspec.yml](buildspec.yml) specifies Node.js 22, installs backend dependencies, runs unit tests and checks server syntax. It packages the manifests, `Procfile`, `src/` and `.platform/`. Review separate integration evidence before approval.
+- Set public frontend origins in Amplify and backend settings in Elastic Beanstalk. The [deployment guide](PHASE_1_DEPLOYMENT.md) specifies port `8080` for the deployed proxy. [CloudFront behaviors](deployment/cloudfront-behaviors.example.json) must preserve authorization and upgrade headers and avoid caching API responses.
+
+</details>
+
+## Project structure
+
+<details>
+<summary><strong>Open the repository map</strong></summary>
+
+| Path | Responsibility |
+| --- | --- |
+| [frontend/src/app](frontend/src/app/) · [components](frontend/src/components/) | Pages, role-specific views and map UI |
+| [frontend/src/hooks](frontend/src/hooks/) · [lib](frontend/src/lib/) | GPS capture, telemetry and socket subscriptions |
+| [backend/src](backend/src/) | Express, Socket.IO, middleware, models and shift services |
+| [backend/scripts](backend/scripts/) | Local seed and migration utilities |
+| [deployment](deployment/) | Example CloudFront and CodePipeline configurations |
+| [scripts](scripts/) | Browser and PWA verification |
+| [docs/readme](docs/readme/) | Module illustrations, previews and navigation assets |
+
+</details>
+
+## Getting started
+
+Use **Node.js 22**, npm, Git and a separate MongoDB Atlas development database or local MongoDB replica set. Shift and assignment changes require transactions.
+
+**1. Clone and install** from a terminal.
+
+~~~bash
 git clone https://github.com/Mr-M-Faisal/smart-safar-40-percent.git
 cd smart-safar-40-percent
 npm ci --prefix backend
 npm ci --prefix frontend
-```
+~~~
 
-**Configure the environment**
+**2. Configure both packages** using the [environment guide](#environment-configuration) below. For the demo, choose an empty database and allow your development machine to connect.
+
+**3. Start the backend** from the repository root.
+
+~~~bash
+npm run dev --prefix backend
+~~~
+
+**4. Wait for MongoDB to connect**, then start the frontend from the root in a second terminal.
+
+~~~bash
+npm run dev --prefix frontend
+~~~
+
+Open the [local app](http://localhost:3000) and [API](http://localhost:5000). Follow the [local demo trip](#live-demo-trip) to test movement with simulated GPS.
+
+## Environment configuration
 
 Copy [backend/.env.example](backend/.env.example) to `backend/.env` and [frontend/.env.example](frontend/.env.example) to `frontend/.env.local`. Keep both local files out of Git.
 
-For `backend/.env`, replace the two placeholders before starting the server.
+<details>
+<summary><strong>Backend settings and safe placeholders</strong></summary>
 
-```dotenv
+~~~dotenv
 NODE_ENV=development
 PORT=5000
-PHASE1_MONGO_URI=<your-development-connection-string>
+PHASE1_MONGO_URI=<development-mongodb-uri>
 PHASE1_DB_NAME=smart_safar_40_percent_dev
-JWT_SECRET=<a-new-random-secret-at-least-32-characters>
+JWT_SECRET=<replace-with-a-random-secret-of-at-least-32-characters>
 CORS_ORIGINS=http://localhost:3000
-```
+~~~
 
-For `frontend/.env.local`, use the backend origin without an `/api` suffix. Keep secrets on the backend.
+Replace both placeholders. `NODE_ENV` selects development behavior and `PORT` sets the local listener. The [database guard](backend/src/config/db.js) requires a MongoDB URI and a name beginning with `smart_safar_40_percent`. Use the example name for local work. `JWT_SECRET` signs tokens. `CORS_ORIGINS` lists permitted browser origins.
 
-```dotenv
+</details>
+
+<details>
+<summary><strong>Frontend settings</strong></summary>
+
+~~~dotenv
 NEXT_PUBLIC_API_URL=http://localhost:5000
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
-```
+NEXT_PUBLIC_SITE_URL=
+~~~
 
-**Start both servers**
-
-Open two terminals at the repository root. In the first, start the API.
-
-```bash
-npm run dev --prefix backend
-```
-
-Once MongoDB connects, start the frontend in the second terminal.
-
-```bash
-npm run dev --prefix frontend
-```
-
-Open [the local app](http://localhost:3000) and [the local API](http://localhost:5000).
+Use the backend origin without `/api` for REST and Socket.IO. Leave the public site URL empty locally. Values prefixed with `NEXT_PUBLIC_` are visible to users.
 
 </details>
 
-<details>
-<summary><strong>02 &nbsp; Run the Clock Tower demo</strong></summary>
+## Testing and quality assurance
 
-Use an empty development database. Check `PHASE1_MONGO_URI` and `PHASE1_DB_NAME` before running the [demo seed](backend/scripts/seed-phase1.js). It refuses to run if the database already contains records.
-
-1. Temporarily add `PHASE1_SEED_CONFIRM=independent-university-database` to `backend/.env`.
-2. From the repository root, run `npm run seed:demo --prefix backend`. Save the generated password privately and remove the confirmation setting.
-3. Open [local routes](http://localhost:3000/routes) and look for `DEMO-01`. The script creates two stops, three test accounts and an assigned bus, `DEMO-111`.
-4. Sign in with the driver account printed by the script. To try the demo without sharing your own location, set the browser’s simulated location to Clock Tower (`31.4187, 73.0791`) before starting the shift.
-5. Start the shift and grant location access. Watch [the passenger map](http://localhost:3000/live-map) in a different browser session. Move the simulated location to Railway Station (`31.4210, 73.0880`), check the return direction, then end the shift.
-
-</details>
-
-<details>
-<summary><strong>03 &nbsp; Run tests and verify the build</strong></summary>
-
-Run these commands from the repository root.
+Run from the repository root. Keep development, integration and deployed databases separate.
 
 | Check | Command |
 | --- | --- |
-| Frontend tests | `npm test --prefix frontend` |
-| Lint and production build | `npm run lint --prefix frontend` and `npm run build --prefix frontend` |
+| Frontend regression suite | `npm test --prefix frontend` |
+| Lint | `npm run lint --prefix frontend` |
+| Production build | `npm run build --prefix frontend` |
 | Backend unit tests | `npm run test:unit --prefix backend` |
 | Full backend suite | `npm test --prefix backend` |
 
-The full backend suite requires `TEST_MONGO_URI` in your shell, pointing to a **disposable local replica set** on `localhost:27028` or `127.0.0.1:27028`. Keep this separate from the development and deployed databases.
+**Before the full suite**, set `TEST_MONGO_URI` in the shell to a disposable local replica set on `localhost:27028` or `127.0.0.1:27028`.
 
-The [browser workflow test](scripts/verify-phase1-browser.cjs) uses simulated GPS to check driver shifts, map updates, return trips and shift completion. The [PWA test](scripts/verify-phase1-pwa.cjs) checks browser installability.
+<details>
+<summary><strong>Test coverage and evidence</strong></summary>
+
+[Frontend tests](frontend/test/) cover driver displays, GPS timing, searches and stale telemetry. [Backend tests](backend/test/) cover role access, route geometry, ETAs and shift workflows. The [browser check](scripts/verify-phase1-browser.cjs) exercises simulated trips and the [PWA check](scripts/verify-phase1-pwa.cjs) examines installability.
+
+Use the [Phase 1 compliance report](PHASE_1_40_PERCENT_COMPLIANCE.md) for recorded results. The [GPS diagnosis](GPS_LATENCY_DIAGNOSIS_REPORT.md) explains the latest-fix buffer. The [Faisalabad seed report](FAISALABAD_SEED_REPORT.md) describes a separate dataset. [Stage 1](QA_STAGE1_REPORT.md) and [Stage 2](QA_STAGE2_REPORT.md) are historical reports from the source application.
 
 </details>
 
-## Team
+## Development roadmap
 
-**BS Software Engineering · Final Year Project · Phase 1 (40%)**  
-National University of Modern Languages, Faisalabad Campus
+**Phase 1 – 40% FYP Evaluation**
 
-| Hussnain Ali | Syed Najaf Turab | Muhammad Faisal |
-| :--- | :--- | :--- |
-| Full-stack development | Frontend development | AWS deployment and CI/CD |
+- [x] Public route search, live tracking and next-stop estimates
+- [x] Role-based access, fleet assignments and driver shifts
+- [ ] Validate GPS cadence and background behavior on moving phones
+- [ ] Verify installed PWA launches on Android and iOS
+- [ ] Extend browser checks to physical devices, Safari and Firefox
 
-**Supervisor** &nbsp; Hina Zafar
+The open items are verification gaps in the compliance report. The [feature inventory](PHASE_1_FEATURE_INVENTORY.md) excludes seat booking from this milestone.
+
+## Development team
+
+**BS Software Engineering** · National University of Modern Languages (NUML), Faisalabad Campus
+
+| Team member | Responsibility |
+| --- | --- |
+| [<img src="https://github.com/Mr-M-Faisal.png?size=96" width="32" alt="Muhammad Faisal"> Muhammad Faisal](https://github.com/Mr-M-Faisal) | AWS deployment and CI/CD |
+| Syed Najaf Turab | Frontend development |
+| Hussnain Ali | Full-stack development |
+
+**Supervisor** · Hina Zafar
 
 ---
 
-<p align="center">
-  <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/"><strong>Open Smart Safar</strong></a> &nbsp;·&nbsp;
-  <a href="#top">Back to top ↑</a>
-</p>
+<p align="center"><strong>Smart Safar · Smarter public transportation for Faisalabad</strong><br>
+<a href="#top">Back to top ↑</a> · <a href="https://main.d6qjwkd8cjbfb.amplifyapp.com/">Live application</a> · <a href="https://github.com/Mr-M-Faisal/smart-safar-40-percent">GitHub repository</a></p>

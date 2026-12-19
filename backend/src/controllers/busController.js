@@ -5,11 +5,22 @@ const { runInTransaction } = require('../services/transactionService');
 const { parseGpsFix, hasFreshLocation } = require('../utils/gps');
 const { getStopsForRoute } = require('../services/routeStopService');
 const Route = require('../models/Route');
-const publicBus = bus => bus.toObject ? bus.toObject() : bus;
+function publicBus(bus) {
+  const { _id, busNumber, route, speed, heading, status, direction, currentStopIndex, lastLocationUpdate, currentLocation } = bus;
+  return { _id, busNumber, route: route?.routeName ? { _id: route._id, routeName: route.routeName } : route?._id || route,
+    speed, heading, status, direction, currentStopIndex, lastLocationUpdate,
+    currentLocation: { latitude: currentLocation?.latitude, longitude: currentLocation?.longitude } };
+}
+async function adminFleet(req, res) {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await Bus.find({}).select('-recentSpeeds').populate('route', 'routeName').populate('driver', 'name phone').lean());
+  } catch (error) { sendApiError(res, error, 'Unable to load fleet.'); }
+}
 const { ApiError } = require('../utils/apiError');
 const { createFleetBus, updateFleetBus, deleteFleetBus } = require('../services/busAssignmentService');
 const { sendApiError } = require('../utils/apiError');
-const { routeDistanceKm } = require('../utils/routeDistance');
+const { routeDistanceKm, passedTargets } = require('../utils/routeDistance');
 const { estimateEtaMinutes } = require('../utils/eta');
 const { haversineDistanceKm } = require('../utils/geo');
 
@@ -31,7 +42,7 @@ const sameId = (left, right) => left && right && left.toString() === right.toStr
 // - finds the next stop in sequence past currentStopIndex
 // - measures remaining distance along the directional route polyline
 // - divides by a 5-reading moving average of recent speeds
-const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) => {
+const calculateNextStopAndETA = async (bus, { session, advance = true, previous } = {}) => {
   const storedStops = await getStopsForRoute(bus.route, { session });
   const direction = getBusDirection(bus);
   const stops = getStopsInDirection(storedStops, direction);
@@ -41,16 +52,26 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
   }
 
   let nextStop = stops[bus.currentStopIndex] || null;
-  let currentStop = bus.currentStopIndex > 0 ? stops[bus.currentStopIndex - 1] : null;
+  let currentStop = stops.find(stop => sameId(stop._id, bus.lastArrival)) || null;
   let terminalReached = false;
   if (!hasFreshLocation(bus)) {
     return { direction, currentStop: stopSummary(currentStop), nextStop: stopSummary(nextStop), distanceKm: null, etaMinutes: null, terminalReached: false };
   }
 
+  const route = await Route.findById(bus.route).select('geometry').session(session || null);
+  const polyline = route?.geometry?.[direction] || [];
+  if (advance && previous) {
+    bus.currentStopIndex = passedTargets(polyline, stops, bus.currentStopIndex, previous, {
+      latitude: bus.currentLocation.latitude, longitude: bus.currentLocation.longitude,
+      time: bus.lastLocationUpdate.getTime(), accuracy: bus.fixAccuracy,
+    });
+    nextStop = stops[bus.currentStopIndex];
+  }
+
   // A GPS gap can miss intermediate stops. Terminal arrival must still start
   // the return trip even when the stored stop index has not caught up.
   const terminal = stops[stops.length - 1];
-  if (advance && direction === 'outbound' && stops.length > 1 &&
+  if (advance && stops.length > 1 && (bus.fixAccuracy ?? 0) <= 50 &&
       haversineDistanceKm(bus.currentLocation.latitude, bus.currentLocation.longitude,
         terminal.latitude, terminal.longitude) <= ARRIVAL_THRESHOLD_KM) {
     bus.currentStopIndex = stops.length - 1;
@@ -67,12 +88,14 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
       nextStop.longitude
     );
 
-    if (advance && distToCurrentTarget <= ARRIVAL_THRESHOLD_KM && bus.currentStopIndex < stops.length - 1) {
+    if (advance && (bus.fixAccuracy ?? 0) <= 50 && distToCurrentTarget <= ARRIVAL_THRESHOLD_KM && bus.currentStopIndex < stops.length - 1) {
       currentStop = nextStop;
+      bus.lastArrival = nextStop._id;
       bus.currentStopIndex += 1;
       nextStop = stops[bus.currentStopIndex];
-    } else if (distToCurrentTarget <= ARRIVAL_THRESHOLD_KM && bus.currentStopIndex === stops.length - 1) {
+    } else if ((bus.fixAccuracy ?? 0) <= 50 && distToCurrentTarget <= ARRIVAL_THRESHOLD_KM && bus.currentStopIndex === stops.length - 1) {
       currentStop = nextStop;
+      if (advance) bus.lastArrival = nextStop._id;
       terminalReached = true;
     }
   }
@@ -82,10 +105,6 @@ const calculateNextStopAndETA = async (bus, { session, advance = true } = {}) =>
     return { direction, currentStop: stopSummary(currentStop), nextStop: null, distanceKm: 0, etaMinutes: 0, terminalReached };
   }
 
-  let routeQuery = Route.findById(bus.route).select('geometry');
-  if (session) routeQuery = routeQuery.session(session);
-  const route = await routeQuery;
-  const polyline = route?.geometry?.[direction] || [];
   const distanceKm = routeDistanceKm(polyline, bus.currentLocation, nextStop);
 
 
@@ -145,8 +164,8 @@ const startReturnTrip = async (req, res) => {
     };
     req.app.get('io').to(`bus:${updated._id}`).emit('locationUpdate', payload);
     res.status(200).json({ ...updated.toObject(), ...etaInfo });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error starting return trip', error: err.message });
+  } catch {
+    res.status(500).json({ message: 'Server error starting return trip' });
   }
 };
 
@@ -154,7 +173,7 @@ const startReturnTrip = async (req, res) => {
 const createBus = async (req, res) => {
   try {
     const bus = await createFleetBus(req.body);
-    res.status(201).json(publicBus(bus));
+    res.status(201).json(bus);
   } catch (error) {
     sendApiError(res, error, 'Server error creating bus', 'A bus with this bus number already exists.');
   }
@@ -169,11 +188,12 @@ const getBuses = async (req, res) => {
     const buses = await Bus.find(filter)
       .select('-recentSpeeds')
       .populate('route', 'routeName')
-      .populate('driver', 'name phone').lean();
+      .lean();
 
-    res.status(200).json(buses);
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching buses', error: err.message });
+    res.set?.('Cache-Control', 'no-store');
+    res.status(200).json(buses.map(publicBus));
+  } catch {
+    res.status(500).json({ message: 'Server error fetching buses' });
   }
 };
 
@@ -181,15 +201,15 @@ const getBuses = async (req, res) => {
 const getBusById = async (req, res) => {
   try {
     const bus = await Bus.findById(req.params.id)
-      .populate('route', 'routeName')
-      .populate('driver', 'name phone');
+      .populate('route', 'routeName');
 
     if (!bus) {
       return res.status(404).json({ message: 'Bus not found' });
     }
+    res.set('Cache-Control', 'no-store');
     res.status(200).json(publicBus(bus));
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching bus', error: err.message });
+  } catch {
+    res.status(500).json({ message: 'Server error fetching bus' });
   }
 };
 
@@ -205,8 +225,8 @@ const getBusETA = async (req, res) => {
 
     const result = await calculateNextStopAndETA(bus, { advance: false });
     res.status(200).json(result);
-  } catch (err) {
-    res.status(500).json({ message: 'Server error calculating ETA', error: err.message });
+  } catch {
+    res.status(500).json({ message: 'Server error calculating ETA' });
   }
 };
 
@@ -237,13 +257,16 @@ const updateBusLocation = async (req, res) => {
           (bus.lastLocationUpdate && fix.timestamp <= bus.lastLocationUpdate.getTime())) {
         throw new ApiError(422, 'This GPS fix predates the active shift or a location already accepted.');
       }
+      const previous = { latitude: bus.currentLocation.latitude, longitude: bus.currentLocation.longitude,
+        time: bus.lastLocationUpdate?.getTime(), accuracy: bus.fixAccuracy };
+      bus.fixAccuracy = req.body.accuracy ?? null;
       bus.currentLocation = { latitude: fix.latitude, longitude: fix.longitude };
       bus.lastLocationUpdate = new Date(fix.timestamp);
       bus.status = 'active';
       if (fix.speed != null) bus.recentSpeeds = [...bus.recentSpeeds, fix.speed].slice(-5);
       bus.speed = fix.speed ?? null;
       bus.heading = fix.heading ?? null;
-      let etaInfo = await measured('route_progress_eta', () => calculateNextStopAndETA(bus, { session }));
+      let etaInfo = await measured('route_progress_eta', () => calculateNextStopAndETA(bus, { session, previous }));
       if (etaInfo.terminalReached && bus.direction !== 'return') {
         bus.direction = 'return'; bus.currentStopIndex = 0;
         shift.direction = 'return'; await shift.save({ session });
@@ -278,7 +301,7 @@ const updateBusLocation = async (req, res) => {
 const updateBus = async (req, res) => {
   try {
     const bus = await updateFleetBus(req.params.id, req.body);
-    res.status(200).json(publicBus(bus));
+    res.status(200).json(bus);
   } catch (error) {
     sendApiError(res, error, 'Server error updating bus', 'A bus with this bus number already exists.');
   }
@@ -295,6 +318,7 @@ const deleteBus = async (req, res) => {
 };
 
 module.exports = {
+  adminFleet,
   calculateNextStopAndETA,
   createBus,
   getBuses,

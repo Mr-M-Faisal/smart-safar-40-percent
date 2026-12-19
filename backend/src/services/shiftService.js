@@ -1,3 +1,4 @@
+const { lockActiveRoute } = require('./routeGuard');
 const User = require('../models/User');
 const Bus = require('../models/Bus');
 const Shift = require('../models/Shift');
@@ -27,6 +28,7 @@ async function startDriverShift(driverId) {
       if (!sameId(bus.driver, driver._id)) throw new ApiError(403, 'Forbidden: this bus is not assigned to you.');
       if (!bus.route) throw new ApiError(400, 'No route assigned.');
 
+      await lockActiveRoute(bus.route, session);
       const activeShift = await Shift.findOne({
         status: 'active',
         $or: [{ driver: driver._id }, { bus: bus._id }],
@@ -39,6 +41,9 @@ async function startDriverShift(driverId) {
       bus.currentStopIndex = 0;
       // A new duty cycle has no confirmed GPS fix or speed history yet.
       bus.lastLocationUpdate = null;
+      bus.lastArrival = null;
+      bus.fixAccuracy = null;
+      bus.currentLocation = { latitude: null, longitude: null };
       bus.recentSpeeds = [];
       bus.speed = null;
       bus.heading = null;

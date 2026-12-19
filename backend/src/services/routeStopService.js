@@ -16,7 +16,7 @@ function publicRouteStop(assignment) {
 }
 
 async function getStopsForRoute(routeId, { session } = {}) {
-  const query = RouteStop.find({ route: routeId }).sort({ stopOrder: 1, createdAt: 1 }).populate('stop');
+  const query = RouteStop.find({ route: routeId }).sort({ stopOrder: 1, createdAt: 1, _id: 1 }).populate('stop');
   if (session) query.session(session);
   const assignments = await query;
   const result = assignments.map(publicRouteStop).filter(Boolean);
@@ -48,7 +48,7 @@ async function findOrCreatePhysicalStop(data, { session } = {}) {
     try {
       [stop] = await Stop.create([{ ...values, identityKey }], { session });
     } catch (error) {
-      if (error?.code !== 11000) throw error;
+      if (session || error?.code !== 11000) throw error;
       stop = await Stop.findOne({ identityKey }).session(session || null);
     }
   }
@@ -59,7 +59,7 @@ async function findOrCreatePhysicalStop(data, { session } = {}) {
 async function getStopsForRoutes(routeIds) {
   if (!routeIds.length) return [];
   const [assignments, legacy] = await Promise.all([
-    RouteStop.find({ route: { $in: routeIds } }).sort({ stopOrder: 1, createdAt: 1 }).populate('stop').lean(),
+    RouteStop.find({ route: { $in: routeIds } }).sort({ stopOrder: 1, createdAt: 1, _id: 1 }).populate('stop').lean(),
     Stop.find({ route: { $in: routeIds } }).select('+route +stopOrder').sort({ stopOrder: 1 }).lean(),
   ]);
   const result = assignments.map(publicRouteStop).filter(Boolean);

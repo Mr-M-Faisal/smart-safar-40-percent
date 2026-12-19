@@ -6,8 +6,18 @@ export function getRouteId(route) {
   return route?._id || route?.id || route;
 }
 
+const text = value => typeof value === "string" && value.trim() ? value.trim() : null;
+export function stopFields(stop, fallbackId) {
+  const raw = text(stop);
+  const idOnly = raw && /^[a-f0-9]{24}$/i.test(raw);
+  return {
+    nextStop: idOnly ? null : raw || text(stop?.stopName) || text(stop?.name),
+    nextStopId: text(stop?._id) || text(stop?.id) || (idOnly ? raw : text(fallbackId)),
+  };
+}
+
 export function getRouteName(route) {
-  return route?.routeName || route?.name || "Transit route";
+  return text(route?.routeName) || text(route?.name) || "Transit route";
 }
 
 export function getBusPosition(bus) {
@@ -32,7 +42,7 @@ export function normalizeBus(bus, eta, routeMap = {}) {
   return {
     ...bus,
     id: getTransitId(bus),
-    number: bus.busNumber || bus.number || "Transit bus",
+    number: text(bus.busNumber) || text(bus.number) || "Transit bus",
     routeId: route._id || route.id || getRouteId(bus.route),
     route: getRouteName(route),
     routeName: getRouteName(route),
@@ -41,9 +51,8 @@ export function normalizeBus(bus, eta, routeMap = {}) {
     direction,
     directionLabel: origin && destination ? `${origin} → ${destination}` : null,
     status: bus.status || "Status unavailable",
-    eta: getEtaLabel(eta) || bus.eta || null,
-    nextStop: eta?.nextStop?.stopName || bus.nextStop || null,
-    nextStopId: eta?.nextStop?._id || bus.nextStopId || null,
+    eta: getEtaLabel(eta || bus) || text(bus.eta),
+    ...(eta && Object.hasOwn(eta, "nextStop") ? stopFields(eta.nextStop) : stopFields(bus.nextStop, bus.nextStopId)),
     position: getBusPosition(bus),
   };
 }

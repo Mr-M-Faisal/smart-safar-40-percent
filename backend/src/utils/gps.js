@@ -18,6 +18,6 @@ function parseGpsFix(body = {}, now = Date.now()) {
 function hasFreshLocation(bus, now = Date.now()) {
   const timestamp = new Date(bus.lastLocationUpdate || '').getTime();
   return bus.status === 'active' && validCoordinates(bus.currentLocation?.latitude, bus.currentLocation?.longitude) &&
-    Number.isFinite(timestamp) && timestamp <= now && now - timestamp <= GPS_MAX_AGE_MS;
+    Number.isFinite(timestamp) && timestamp <= now && now - timestamp < GPS_MAX_AGE_MS;
 }
 module.exports = { parseGpsFix, hasFreshLocation };

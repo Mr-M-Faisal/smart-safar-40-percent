@@ -12,7 +12,7 @@ export function freshMapFix(position, timestamp, now = Date.now()) {
   return Array.isArray(position) && position.length >= 2 &&
     Number.isFinite(position[0]) && Math.abs(position[0]) <= 90 &&
     Number.isFinite(position[1]) && Math.abs(position[1]) <= 180 &&
-    Number.isFinite(time) && time <= now && now - time <= MAP_FIX_MAX_AGE;
+    Number.isFinite(time) && time <= now && now - time < MAP_FIX_MAX_AGE;
 }
 export function travelBearing(from, to) {
   const a = radians(from[0]), b = radians(to[0]), d = radians(to[1] - from[1]);
@@ -33,7 +33,7 @@ export function nextMapHeading(previous, fix, now = Date.now()) {
   // Stopped fixes retain direction, but advance the baseline to avoid accumulating drift.
   if (Number.isFinite(fix.speed) && fix.speed <= 1) return current;
   let heading = Number.isFinite(fix.heading) && fix.heading >= 0 && fix.heading < 360 ? fix.heading : null;
-  if (heading == null && previous && timestamp - previous.timestamp <= MAP_FIX_MAX_AGE) {
+  if (heading == null && previous && timestamp - previous.timestamp < MAP_FIX_MAX_AGE) {
     const minimum = Math.max(20, (previous.accuracy || 0) + (fix.accuracy || 0));
     if (distance(previous.position, fix.position) >= minimum) heading = travelBearing(previous.position, fix.position);
   }

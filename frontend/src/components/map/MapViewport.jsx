@@ -9,7 +9,7 @@ function reducedMotionPreferred() {
   return typeof window !== "undefined" && (window.matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData);
 }
 
-export function MapViewport({ positions = [], focusKey, fitKey = focusKey, focusPosition, followPosition, onFollowSuspend, persistViewport = false, disableAnimation = false }) {
+export function MapViewport({ positions = [], focusKey, fitKey = focusKey, focusPosition, followPosition, onFollowSuspend, persistViewport = false, refitOnResize = false, disableAnimation = false }) {
   const map = useMap();
   const cameraTouched = useRef(false);
   const fitted = useRef(false);
@@ -74,10 +74,15 @@ export function MapViewport({ positions = [], focusKey, fitKey = focusKey, focus
   }, [fitKey, positions.length, map]);
 
   useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ pan: false });
+      if (!refitOnResize || cameraTouched.current) return;
+      const valid = positionsRef.current.filter(isValidPosition);
+      if (valid.length > 1) map.fitBounds(valid, { padding: [32, 32], maxZoom: 14, animate: false });
+    });
     observer.observe(map.getContainer());
     return () => observer.disconnect();
-  }, [map]);
+  }, [map, refitOnResize]);
 
   useEffect(() => {
     if (isValidPosition(focusPosition)) { cameraTouched.current = true; map.setView(focusPosition, Math.max(map.getZoom(), 15), { animate: !disableAnimation && !reducedMotionPreferred(), duration: 0.45 }); }

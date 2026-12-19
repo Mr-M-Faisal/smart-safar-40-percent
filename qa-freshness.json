@@ -1,0 +1,54 @@
+[
+  {
+    "age": 0,
+    "fresh": true
+  },
+  {
+    "age": 10000,
+    "fresh": true
+  },
+  {
+    "age": 20000,
+    "fresh": true
+  },
+  {
+    "age": 29000,
+    "fresh": true
+  },
+  {
+    "age": 29999,
+    "fresh": true
+  },
+  {
+    "age": 30000,
+    "fresh": false
+  },
+  {
+    "age": 30001,
+    "fresh": false
+  },
+  {
+    "age": 31000,
+    "fresh": false
+  },
+  {
+    "age": 45000,
+    "fresh": false
+  },
+  {
+    "age": 60000,
+    "fresh": false
+  },
+  {
+    "age": -1,
+    "fresh": false
+  },
+  {
+    "age": null,
+    "fresh": false
+  },
+  {
+    "age": "invalid",
+    "fresh": false
+  }
+]

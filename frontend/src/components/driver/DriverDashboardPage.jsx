@@ -251,7 +251,7 @@ function DriverOperations({ user, view }) {
       setReturnBusy(false);
     }
   }, []);
-  const locationControl = useDriverLocation({ bus: data.bus, shiftId: activeShift?._id, enabled: shiftActive && !accessIssue, onUpdate: locationUpdated, onStatusChange: locationStatusChanged });
+  const locationControl = useDriverLocation({ bus: data.bus, shiftId: activeShift?._id, startedAt: activeShift?.startedAt, enabled: shiftActive && !accessIssue, onUpdate: locationUpdated, onStatusChange: locationStatusChanged });
   const gpsStatus = locationControl.gps;
   const { bus, route, stops, eta, errors } = data;
 

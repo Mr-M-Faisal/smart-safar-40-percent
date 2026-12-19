@@ -10,8 +10,9 @@ import { ErrorState } from "../../common/ErrorState";
 import { LoadingSpinner } from "../../common/LoadingSpinner";
 import { ClientTransitMap } from "../../map/MapShell";
 import { StopMarker } from "../../map/MapShell";
-import { MapViewport } from "../../map/MapShell";
-import { getOrderedRouteStops, getStopPosition } from "../../../lib/transit/coordinates";
+import { routeService } from "../../../services/routeService";
+import { RoutePolyline, MapViewport } from "../../map/MapShell";
+import { isValidPosition, getOrderedRouteStops, getStopPosition } from "../../../lib/transit/coordinates";
 import { stopService } from "../../../services/stopService";
 import { busService } from "../../../services/busService";
 
@@ -26,15 +27,18 @@ export function RoutePreviewModal({ route, onClose }) {
     async function load() {
       if (!active || !routeId) return;
       setData({ routeId, stops: [], buses: [], status: "loading", busError: false });
-      const [stopResult, busResult] = await Promise.allSettled([
+      const [stopResult, busResult, detail] = await Promise.allSettled([
         stopService.listByRoute(routeId, { signal: controller.signal }),
         busService.list({ route: routeId }),
+        routeService.get(routeId, { signal: controller.signal }),
       ]);
       if (!active) return;
       const stopsLoaded = stopResult.status === "fulfilled" && Array.isArray(stopResult.value);
       const busesLoaded = busResult.status === "fulfilled" && Array.isArray(busResult.value);
       setData({
         routeId,
+        road: detail.value?.geometry?.outbound,
+        geometryStatus: detail.value?.geometryStatus,
         stops: stopsLoaded ? getOrderedRouteStops(stopResult.value, routeId) : [],
         buses: busesLoaded ? busResult.value : [],
         status: stopsLoaded ? "ready" : "error",
@@ -49,6 +53,7 @@ export function RoutePreviewModal({ route, onClose }) {
   const stops = current.stops;
   const mappedStops = useMemo(() => stops.filter((stop) => getStopPosition(stop)), [stops]);
   const positions = useMemo(() => mappedStops.map(getStopPosition), [mappedStops]);
+  const road = current.geometryStatus === "ready" && Array.isArray(current.road) && current.road.length > 1 && current.road.every(isValidPosition) ? current.road : [];
   if (!route) return null;
   const reload = () => setRetry((value) => value + 1);
 
@@ -58,10 +63,11 @@ export function RoutePreviewModal({ route, onClose }) {
       {current.status === "loading" ? <div className="grid min-h-48 place-items-center"><LoadingSpinner label="Loading route details..." /></div> : <>
         {current.status === "error" ? <ErrorState title="Unable to load route stops" description="The saved stop list could not be confirmed. Check your connection and retry." action={<Button type="button" onClick={reload} className="min-h-12">Retry</Button>} /> : <>
           {positions.length ? <>
-            <p role="status" className="text-sm text-[var(--muted)]">Map shows {mappedStops.length} of {stops.length} saved stops. A route line is not available for this route.</p>
+            <p role="status" className="text-sm text-[var(--muted)]">Map shows {mappedStops.length} of {stops.length} saved stops. {road.length ? "Outbound road shown." : current.geometryStatus === "pending" ? "Road geometry pending." : "Road geometry unavailable."}</p>
             <div className="h-[280px] overflow-hidden rounded-2xl border border-[var(--border)]">
-              <ClientTransitMap key={routeId} center={positions[0]} zoom={13} className="h-full w-full !min-h-0">
-                <MapViewport positions={positions} focusKey={routeId} />
+              <ClientTransitMap key={routeId} center={positions[0]} zoom={13} className="!h-full w-full !min-h-0">
+                <MapViewport refitOnResize positions={[...positions, ...road]} focusKey={routeId} />
+                {road.length > 1 && <RoutePolyline positions={road} />}
                 {mappedStops.map((stop) => <StopMarker key={stop._id} position={getStopPosition(stop)} stop={stop} />)}
               </ClientTransitMap>
             </div>

@@ -59,7 +59,7 @@ export default function HomePage() {
   const [now, setNow] = useState(0);
   const buses = (busesQuery.data || []).map((bus) => {
     const updated = new Date(bus.lastLocationUpdate || 0).getTime();
-    const fresh = now > 0 && updated > 0 && updated <= now && now - updated <= 30000;
+    const fresh = now > 0 && updated > 0 && updated <= now && now - updated < 30000;
     return { ...normalizeBus(bus, null, routeMap), isSaved: !online || !connected || busesQuery.isError || busesQuery.isStale || !fresh };
   });
   const transitLoading = routesQuery.loading;
@@ -78,9 +78,9 @@ export default function HomePage() {
     const update = () => {
       const current = Date.now();
       setNow(current);
-      const deadlines = (busesQuery.data || []).map((bus) => new Date(bus.lastLocationUpdate || 0).getTime() + 30001).filter((deadline) => Number.isFinite(deadline) && deadline > current);
+      const deadlines = (busesQuery.data || []).map((bus) => new Date(bus.lastLocationUpdate || 0).getTime() + 30000).filter((deadline) => Number.isFinite(deadline) && deadline > current);
       window.clearTimeout(timer);
-      if (deadlines.length) timer = window.setTimeout(update, Math.min(Math.min(...deadlines) - current, 30001));
+      if (deadlines.length) timer = window.setTimeout(update, Math.min(Math.min(...deadlines) - current, 30000));
     };
     queueMicrotask(update);
     document.addEventListener("visibilitychange", update);

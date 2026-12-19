@@ -82,7 +82,7 @@ export function LiveTransitPanel({ buses = [], loading }) {
                         {bus.busNumber}
                       </span>
                       <Badge key={bus.status} tone={statusTones[bus.status] || "neutral"} className="live-transit-value text-[10px] px-1.5 py-0.5">
-                        {bus.status || "idle"} / {hasFreshTelemetry(bus, now) ? "Fresh GPS" : "Last known GPS"}
+                        {bus.status || "idle"} / {bus.status !== "active" ? "Off duty" : !bus.lastLocationUpdate ? "Awaiting GPS" : hasFreshTelemetry(bus, now) ? "Fresh GPS" : "Last known GPS"}
                       </Badge>
                     </div>
                     <p className="text-xs text-[var(--muted)] mt-0.5">{routeName}</p>

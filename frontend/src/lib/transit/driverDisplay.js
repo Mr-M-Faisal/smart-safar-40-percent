@@ -4,7 +4,7 @@ export const DRIVER_MAX_NEXT_STOP_MINUTES = 120;
 export function driverDisplay({ bus, eta, shiftActive, gpsStatus = {}, errors = {}, now = Date.now() }) {
   const updatedAt = new Date(bus?.lastLocationUpdate || "").getTime();
   const age = now - updatedAt;
-  const fresh = Number.isFinite(age) && age >= 0 && age <= DRIVER_LOCATION_MAX_AGE_MS;
+  const fresh = Number.isFinite(age) && age >= 0 && age < DRIVER_LOCATION_MAX_AGE_MS;
   const available = shiftActive && fresh && gpsStatus.state === "sharing";
   const labels = {
     starting: "Finding your location", weak: "Weak GPS Signal",

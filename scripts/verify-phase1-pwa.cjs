@@ -7,13 +7,13 @@ const {chromium} = require('playwright');
  try{
  const page=await browser.newPage();
  await page.addInitScript(()=>localStorage.setItem('smart-safar-theme-v1','blue'));
- await page.goto('http://127.0.0.1:3001/live-map',{waitUntil:'networkidle'});
+ await page.goto('http://127.0.0.1:3000/live-map',{waitUntil:'networkidle'});
  const sw=await page.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;return {scope:registration.scope,active:registration.active?.state,script:registration.active?.scriptURL};});
  assert.equal(sw.active,'activated');
  const session=await page.context().newCDPSession(page);
  const result=await session.send('Page.getAppManifest');assert.deepEqual(result.errors,[]);
  const manifest=JSON.parse(result.data);assert.equal(manifest.start_url,'/live-map');assert.equal(manifest.display,'standalone');
- for(const icon of manifest.icons){const response=await page.request.get(new URL(icon.src,'http://127.0.0.1:3001').href);assert.equal(response.status(),200);}
+ for(const icon of manifest.icons){const response=await page.request.get(new URL(icon.src,'http://127.0.0.1:3000').href);assert.equal(response.status(),200);}
  const install=await session.send('Page.getInstallabilityErrors');
  assert.deepEqual(install.installabilityErrors,[]);
  const caches=await page.evaluate(()=>window.caches.keys());assert.deepEqual(caches,[]);

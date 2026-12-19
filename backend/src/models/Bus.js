@@ -24,6 +24,8 @@ const busSchema = new mongoose.Schema(
       latitude: { type: Number, default: null },
       longitude: { type: Number, default: null },
     },
+    fixAccuracy: Number,
+    lastArrival: { type: mongoose.Schema.Types.ObjectId, ref: "Stop", default: null },
     lastLocationUpdate: {
       type: Date,
       default: null,

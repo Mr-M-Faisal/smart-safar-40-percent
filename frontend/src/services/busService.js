@@ -4,6 +4,7 @@ import { API_PATHS } from "../config/api";
 import { transitQueries, readQuery, invalidateTransit } from "../lib/query/transitQueries";
 
 export const busService = {
+  adminFleet: () => api.get(API_PATHS.admin + "/fleet").then(({ data }) => data),
   list: (params) => readQuery(transitQueries.buses(params)),
   get: (id) => readQuery({ ...transitQueries.bus(id), staleTime: 0 }),
   getEta: (id) => api.get(`${API_PATHS.buses}/${id}/eta`).then(({ data }) => data),

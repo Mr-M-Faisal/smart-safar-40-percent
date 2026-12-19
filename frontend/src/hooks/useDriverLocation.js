@@ -10,21 +10,21 @@ const delay = failures => Math.min(60000, GPS_INTERVAL_MS * 2 ** Math.min(failur
 const stopped = { state: "stopped" };
 const starting = { state: "starting" };
 
-export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusChange }) {
+export function useDriverLocation({ bus, shiftId, startedAt, enabled, onUpdate, onStatusChange }) {
   const [attempt, setAttempt] = useState(0);
   const [gps, setGps] = useState(() => enabled ? starting : stopped);
   useEffect(() => {
     if (!enabled || !bus?._id) return;
     let active = true, ready = false, blocked = false, watcher = null, generation = 0;
-    let pending = null, busy = false, controller, revision = 0, expiry;
+    let pending = null, busy = false, controller, dispatchTimer, revision = 0, expiry;
     let retryAt = 0, failures = 0, uploadFailures = 0, uploadAt = 0;
-    let lastSubmitted = 0, lastCallback = 0, confirmed = 0, accuracy;
+    let lastSubmitted = (Date.parse(startedAt) || 1) - 1, lastCallback = 0, confirmed = 0, accuracy;
     let state = "starting";
     function report(next, error = "") {
       if (!active) return;
       window.clearTimeout(expiry);
       if (next === "sharing") {
-        expiry = window.setTimeout(() => report("weak"), Math.max(1, confirmed + options.timeout + 1 - Date.now()));
+        expiry = window.setTimeout(() => report("weak"), Math.max(1, confirmed + options.timeout - Date.now()));
       }
       state = next;
       setGps({ state, error, accuracy });
@@ -40,20 +40,27 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
       revision++;
       pending = null;
       retryAt = 0;
+      window.clearTimeout(dispatchTimer);
       controller?.abort();
     }
     function offline() {
       if (!active || blocked) return;
       suspend();
+      uploadAt = 0;
+      uploadFailures = 0;
       report("offline");
     }
     function rejectPosition({ code }) {
-      suspend();
       if (code === 1) {
+        suspend();
         blocked = true;
         report("permission-denied", "Enable location in browser settings, then retry.");
         return;
       }
+      // A provider can signal POSITION_UNAVAILABLE immediately before a valid
+      // callback on the same watch. Keep it alive through the backoff window.
+      if (retryAt) return;
+      if (code === 3) clearWatch();
       retryAt = Date.now() + delay(failures++);
       report(code === 3 ? "weak" : "unavailable", "Retrying automatically.");
     }
@@ -62,7 +69,7 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
       retryAt = 0;
       lastCallback = Date.now();
       const token = ++generation;
-      if (state !== "sharing" || Date.now() - confirmed > options.timeout) report("starting");
+      if (state !== "sharing" || Date.now() - confirmed >= options.timeout) report("starting");
       try {
         const id = navigator.geolocation.watchPosition(
           fix => token === generation && acceptPosition(fix),
@@ -75,7 +82,14 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
     }
 
     async function drain() {
-      if (!pending || busy || Date.now() < uploadAt || !active || blocked || !navigator.onLine) return;
+      if (!pending || busy || !active || blocked || !navigator.onLine) return;
+      // Schedule against the last dispatch, independent of watcher start time.
+      window.clearTimeout(dispatchTimer);
+      const remaining = uploadAt - Date.now();
+      if (remaining > 0) {
+        dispatchTimer = window.setTimeout(drain, remaining);
+        return;
+      }
       const item = pending;
       pending = null;
       const { coords, timestamp, traceId, receivedAt } = item;
@@ -98,7 +112,7 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
         uploadFailures = 0;
         onUpdate(updated);
         confirmed = timestamp;
-        if (item.revision === revision) report(usableDriverFix(item) ? "sharing" : "weak");
+        if (item.revision === revision) report(usableDriverFix(item) && Date.now() - timestamp < options.timeout ? "sharing" : "weak");
       } catch (error) {
         const status = error.response?.status;
         gpsMark(traceId, "http_error", { durationMs: gpsNow() - startedAt, status });
@@ -131,6 +145,7 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
         report("weak");
         return;
       }
+      retryAt = 0;
       failures = 0;
       if (!navigator.onLine) return offline();
       if (state !== "sharing" && state !== "server" && state !== "database") report("starting");
@@ -140,9 +155,10 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
     }
     function recover() {
       if (!active || blocked || !navigator.onLine || document.visibilityState === "hidden") return;
+      if (retryAt && Date.now() >= retryAt) clearWatch();
       if (watcher !== null && Date.now() - lastCallback >= (state === "starting" ? options.timeout : 20000)) clearWatch();
       if (watcher === null && Date.now() >= retryAt) startWatch();
-      if (state === "sharing" && Date.now() - confirmed > options.timeout) report("weak");
+      if (state === "sharing" && Date.now() - confirmed >= options.timeout) report("weak");
     }
     queueMicrotask(async () => {
       if (!active) return;
@@ -167,9 +183,9 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
     });
     const cadence = window.setInterval(() => {
       if (!active || blocked || !navigator.onLine) return;
-      if (pending) void drain();
-      if (state === "sharing" && Date.now() - confirmed > options.timeout) report("weak");
+      if (state === "sharing" && Date.now() - confirmed >= options.timeout) report("weak");
       if (document.visibilityState === "hidden") return;
+      if (retryAt && Date.now() >= retryAt) clearWatch();
       if (watcher === null) {
         if (Date.now() >= retryAt) startWatch();
       } else if (Date.now() - lastCallback >= options.timeout) {
@@ -192,6 +208,6 @@ export function useDriverLocation({ bus, shiftId, enabled, onUpdate, onStatusCha
       window.removeEventListener("online", recover);
       document.removeEventListener("visibilitychange", recover);
     };
-  }, [enabled, attempt, bus?._id, shiftId, onUpdate, onStatusChange]);
+  }, [enabled, attempt, bus?._id, shiftId, startedAt, onUpdate, onStatusChange]);
   return { gps: enabled ? gps : stopped, retryLocation: () => setAttempt(value => value + 1) };
 }

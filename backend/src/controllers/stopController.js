@@ -4,53 +4,99 @@ const Route = require('../models/Route');
 const RouteStop = require('../models/RouteStop');
 const {
   cleanText,
-  findOrCreatePhysicalStop,
+  findOrCreatePhysicalStop, stopIdentity,
   getStopsForRoute,
   getStopsForRoutes,
   publicRouteStop,
-  stopIdentity,
 } = require('../services/routeStopService');
 const { queueRouteGeometryRefresh } = require('../services/routeGeometryService');
 
-function validCoordinates(latitude, longitude) {
-  return Number.isFinite(Number(latitude)) && Number(latitude) >= -90 && Number(latitude) <= 90 &&
-    Number.isFinite(Number(longitude)) && Number(longitude) >= -180 && Number(longitude) <= 180;
+const { ApiError, sendApiError } = require('../utils/apiError');
+const { runInTransaction } = require('../services/transactionService');
+const { lockActiveRoute } = require('../services/routeGuard');
+
+function numeric(value, limit) {
+  if (typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) value = Number(value);
+  if (!Number.isFinite(value) || Math.abs(value) > limit) throw new ApiError(400, 'Invalid coordinates or stop order.');
+  return value;
+}
+function identifier(value) {
+  if (!mongoose.isObjectIdOrHexString(value)) throw new ApiError(400, 'Invalid route or assignment ID.');
+  return String(value);
 }
 
-function validOrder(value) {
-  return Number.isInteger(Number(value)) && Number(value) > 0;
-}
-
-async function populatedAssignment(id) {
-  return RouteStop.findById(id).populate('stop');
-}
-
-// @route   POST /api/stops
-const createStop = async (req, res) => {
-  try {
-    const { route, stopName, latitude, longitude, stopOrder, location = '' } = req.body;
-    if (!mongoose.isValidObjectId(route) || !cleanText(stopName) || !validCoordinates(latitude, longitude) || !validOrder(stopOrder)) {
-      return res.status(400).json({ message: 'A valid route, stop name, coordinates, and stop order are required.' });
+async function saveAssignment(req, session, editing) {
+  const body = req.body || {};
+  let source, assignment;
+  if (editing) {
+    source = await Stop.findById(req.params.id).select('+route +stopOrder').session(session);
+    if (!source) throw new ApiError(404, 'Stop not found.');
+    const filter = { stop: source._id };
+    if (body.routeStopId !== undefined) filter._id = identifier(body.routeStopId);
+    else if (body.originalRoute || body.route) filter.route = identifier(body.originalRoute || body.route);
+    const matches = await RouteStop.find(filter).limit(2).session(session);
+    if (matches.length > 1) throw new ApiError(400, 'Select a route assignment.');
+    assignment = matches[0];
+    if (!assignment && source.route && !filter._id && (!filter.route || filter.route === String(source.route))) {
+      assignment = new RouteStop({ route: source.route, stop: source._id, stopOrder: source.stopOrder });
     }
-
-    const stop = await findOrCreatePhysicalStop({ stopName, latitude, longitude, location });
-    if (await RouteStop.exists({ route, stop: stop._id })) {
-      return res.status(409).json({ message: 'This physical stop is already assigned to the selected route.' });
-    }
-    const assignment = await RouteStop.create({ route, stop: stop._id, stopOrder: Number(stopOrder) });
-    queueRouteGeometryRefresh(route);
-    res.status(201).json(publicRouteStop(await populatedAssignment(assignment._id)));
-  } catch (err) {
-    res.status(500).json({ message: 'Server error creating stop', error: err.message });
+    if (!assignment) throw new ApiError(404, 'Route stop assignment not found.');
   }
-};
+  const read = key => Object.hasOwn(body, key) ? body[key] : source?.[key];
+  const route = identifier(Object.hasOwn(body,'route') ? body.route : assignment?.route);
+  const order = numeric(Object.hasOwn(body,'stopOrder') ? body.stopOrder : assignment?.stopOrder, Number.MAX_SAFE_INTEGER);
+  if (!Number.isInteger(order) || order < 1 || typeof read('stopName') !== 'string' || !cleanText(read('stopName'))) {
+    throw new ApiError(400, 'A stop name and positive integer order are required.');
+  }
+  const data = { stopName: read('stopName'), latitude: numeric(read('latitude'),90),
+    longitude: numeric(read('longitude'),180), location: read('location') || '' };
+  const routes = [...new Set([route, String(assignment?.route || route)])].sort();
+  for (const id of routes) await lockActiveRoute(id, session);
+  const other = assignment ? { _id: { $ne: assignment._id } } : {};
+  const legacy = source ? { _id: { $ne: source._id } } : {};
+  if (await RouteStop.exists({ route, stopOrder: order, ...other }).session(session) ||
+      await Stop.exists({ route, stopOrder: order, ...legacy }).session(session)) {
+    throw new ApiError(409, 'This order is already occupied on the selected route.');
+  }
+  const identityKey = stopIdentity(data);
+  let stop = await Stop.findOne({ identityKey }).session(session);
+  if (!stop && source && !await RouteStop.exists({ stop: source._id, ...other }).session(session)) {
+    Object.assign(source, data, { identityKey });
+    stop = await source.save({ session });
+  }
+  if (!stop) stop = await findOrCreatePhysicalStop(data, { session });
+  if (await RouteStop.exists({ route, stop: stop._id, ...other }).session(session)) {
+    throw new ApiError(409, 'This physical stop is already assigned to the selected route.');
+  }
+  // Serialize reuse against deletion of the final assignment on another route.
+  await Stop.updateOne({ _id: stop._id }, { $inc: { __v: 1 } }, { session, timestamps: false });
+  assignment ||= new RouteStop();
+  Object.assign(assignment, { route, stop: stop._id, stopOrder: order });
+  await assignment.save({ session });
+  if (source?.route && routes.includes(String(source.route))) {
+    await Stop.updateOne({ _id: source._id }, { $unset: { route: 1, stopOrder: 1 } }, { session });
+  }
+  if (source && !stop._id.equals(source._id) && !await RouteStop.exists({ stop: source._id }).session(session)) {
+    await Stop.deleteOne({ _id: source._id, route: { $exists: false } }, { session });
+  }
+  return { routes, result: publicRouteStop({ ...assignment.toObject(), stop }) };
+}
+async function saveStop(req, res, editing) {
+  try {
+    const { routes, result } = await runInTransaction(session => saveAssignment(req, session, editing));
+    for (const id of routes) queueRouteGeometryRefresh(id);
+    res.status(editing ? 200 : 201).json(result);
+  } catch (error) { sendApiError(res, error, 'Unable to save stop.'); }
+}
+const createStop = (req,res) => saveStop(req,res,false);
+const updateStop = (req,res) => saveStop(req,res,true);
 
 // @route   GET /api/stops/route/:routeId
 const getStopsByRoute = async (req, res) => {
   try {
     res.status(200).json(await getStopsForRoute(req.params.routeId));
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching stops', error: err.message });
+  } catch {
+    res.status(500).json({ message: 'Server error fetching stops' });
   }
 };
 
@@ -61,82 +107,30 @@ const getStopById = async (req, res) => {
     if (!stop) return res.status(404).json({ message: 'Stop not found' });
     const assignments = await RouteStop.find({ stop: stop._id }).sort({ stopOrder: 1 }).populate('route', 'routeName');
     res.status(200).json({ ...stop.toObject(), routes: assignments.map((item) => ({ route: item.route, stopOrder: item.stopOrder, routeStopId: item._id })) });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching stop', error: err.message });
+  } catch {
+    res.status(500).json({ message: 'Server error fetching stop' });
   }
 };
 
-// @route   PUT /api/stops/:id
-const updateStop = async (req, res) => {
+
+async function deleteStop(req, res) {
   try {
-    const { route, originalRoute, routeStopId, stopName, latitude, longitude, stopOrder, location = '' } = req.body;
-    if (!mongoose.isValidObjectId(route) || !cleanText(stopName) || !validCoordinates(latitude, longitude) || !validOrder(stopOrder)) {
-      return res.status(400).json({ message: 'A valid route, stop name, coordinates, and stop order are required.' });
-    }
-    const currentStop = await Stop.findById(req.params.id);
-    if (!currentStop) return res.status(404).json({ message: 'Stop not found' });
-
-    const assignmentFilter = mongoose.isValidObjectId(routeStopId)
-      ? { _id: routeStopId, stop: currentStop._id }
-      : { stop: currentStop._id, route: originalRoute || route };
-    let assignment = await RouteStop.findOne(assignmentFilter);
-
-    // Upgrade a legacy record the first time it is edited.
-    if (!assignment && currentStop.route) {
-      assignment = await RouteStop.findOneAndUpdate(
-        { route: currentStop.route, stop: currentStop._id },
-        { $setOnInsert: { stopOrder: currentStop.stopOrder } },
-        { upsert: true, new: true }
-      );
-    }
-    if (!assignment) return res.status(404).json({ message: 'Route stop assignment not found' });
-
-    const values = { stopName: cleanText(stopName), latitude: Number(latitude), longitude: Number(longitude), location: cleanText(location) };
-    const identityKey = stopIdentity(values);
-    const matchingStop = await Stop.findOne({ identityKey });
-    const targetStop = matchingStop || currentStop;
-    if (!matchingStop) Object.assign(currentStop, values, { identityKey });
-
-    const duplicateAssignment = await RouteStop.findOne({ route, stop: targetStop._id, _id: { $ne: assignment._id } });
-    if (duplicateAssignment) return res.status(409).json({ message: 'This physical stop is already assigned to the selected route.' });
-
-    if (!matchingStop) await currentStop.save();
-    assignment.route = route;
-    assignment.stop = targetStop._id;
-    assignment.stopOrder = Number(stopOrder);
-    await assignment.save();
-
-    if (!targetStop._id.equals(currentStop._id) && !await RouteStop.exists({ stop: currentStop._id })) {
-      await Stop.deleteOne({ _id: currentStop._id });
-    }
-    queueRouteGeometryRefresh(assignment.route);
-    if (originalRoute && String(originalRoute) !== String(assignment.route)) queueRouteGeometryRefresh(originalRoute);
-    res.status(200).json(publicRouteStop(await populatedAssignment(assignment._id)));
-  } catch (err) {
-    res.status(500).json({ message: 'Server error updating stop', error: err.message });
-  }
-};
-
-// @route   DELETE /api/stops/:id
-const deleteStop = async (req, res) => {
-  try {
-    const filter = mongoose.isValidObjectId(req.query.routeStopId)
-      ? { _id: req.query.routeStopId, stop: req.params.id }
-      : { stop: req.params.id, route: req.query.route };
-    if (!filter._id && !mongoose.isValidObjectId(filter.route)) {
-      return res.status(400).json({ message: 'route or routeStopId is required to remove a route stop.' });
-    }
-    const assignment = await RouteStop.findOneAndDelete(filter);
-    if (!assignment) return res.status(404).json({ message: 'Route stop assignment not found' });
-
-    const stillUsed = await RouteStop.exists({ stop: req.params.id });
-    if (!stillUsed) await Stop.deleteOne({ _id: req.params.id });
-    queueRouteGeometryRefresh(assignment.route);
-    res.status(200).json({ message: 'Stop removed from route', physicalStopDeleted: !stillUsed });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error deleting stop', error: err.message });
-  }
-};
+    const filter = { stop: req.params.id };
+    if (req.query.routeStopId) filter._id = identifier(req.query.routeStopId);
+    else filter.route = identifier(req.query.route);
+    const result = await runInTransaction(async session => {
+      const assignment = await RouteStop.findOneAndDelete(filter, { session });
+      if (!assignment) throw new ApiError(404, 'Route stop assignment not found.');
+      await lockActiveRoute(assignment.route, session);
+      await Stop.updateOne({ _id: filter.stop }, { $inc: { __v: 1 } }, { session, timestamps: false });
+      const used = await RouteStop.exists({ stop: filter.stop }).session(session);
+      if (!used) await Stop.deleteOne({ _id: filter.stop }, { session });
+      return { route: assignment.route, physicalStopDeleted: !used };
+    });
+    queueRouteGeometryRefresh(result.route);
+    res.json({ message: 'Stop removed from route', physicalStopDeleted: result.physicalStopDeleted });
+  } catch (error) { sendApiError(res, error, 'Unable to delete stop.'); }
+}
 
 async function getGroupedStops(req, res) {
   res.set('Cache-Control', 'private, no-store');

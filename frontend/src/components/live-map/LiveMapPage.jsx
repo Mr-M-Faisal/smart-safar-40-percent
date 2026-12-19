@@ -22,7 +22,7 @@ import { trackingStatus } from "../../lib/live-map/trackingStatus";
 import { useDataSaver } from "../../hooks/useDataSaver";
 import { useLiveBuses } from "../../hooks/useLiveBuses";
 import { useSocket } from "../../hooks/useSocket";
-import { getRouteId, normalizeBus, getBusPosition } from "../../lib/transit/format";
+import { getRouteId, normalizeBus, stopFields, getBusPosition } from "../../lib/transit/format";
 import { readLiveMapState, saveLiveMapState } from "../../lib/live-map/liveMapStorage";
 
 import { useTransitQuery, useTransitQueries } from "../../hooks/useTransitQuery";
@@ -49,7 +49,7 @@ function isStale(bus, now) {
   if (bus.status !== "active") return false;
   if (!bus.lastLocationUpdate) return true;
   const updated = new Date(bus.lastLocationUpdate).getTime();
-  return !Number.isFinite(updated) || updated > now || now - updated > STALE_AFTER_MS;
+  return !Number.isFinite(updated) || updated > now || now - updated >= STALE_AFTER_MS;
 }
 
 export default function LiveMapPage() {
@@ -89,7 +89,7 @@ export default function LiveMapPage() {
     });
     return () => { active = false; };
   }, []);
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
 
   useEffect(() => {
     const goOffline = () => { setOnline(false); setConnection("offline"); };
@@ -114,7 +114,7 @@ export default function LiveMapPage() {
     const direction = ["return", "outbound"].includes(update.direction) ? update.direction : bus.direction;
     const origin = direction === "return" ? bus.routeEnd : bus.routeStart;
     const destination = direction === "return" ? bus.routeStart : bus.routeEnd;
-    return { ...bus, ...update, isSaved: saved, direction, directionLabel: origin && destination ? `${origin} → ${destination}` : bus.directionLabel, nextStop: update.nextStop?.stopName || update.nextStop || bus.nextStop, nextStopId: update.nextStop?._id || bus.nextStopId, eta: Object.hasOwn(update, "etaMinutes") ? liveEtaLabel(update.etaMinutes) : bus.eta, distanceKm: update.distanceKm ?? bus.distanceKm, terminalReached: update.terminalReached ?? bus.terminalReached, position: getBusPosition(update) || bus.position };
+    return { ...bus, ...update, isSaved: saved, direction, directionLabel: origin && destination ? `${origin} → ${destination}` : bus.directionLabel, ...(Object.hasOwn(update, "nextStop") ? stopFields(update.nextStop) : {}), eta: Object.hasOwn(update, "etaMinutes") ? liveEtaLabel(update.etaMinutes) : bus.eta, distanceKm: update.distanceKm ?? bus.distanceKm, terminalReached: update.terminalReached ?? bus.terminalReached, position: getBusPosition(update) || bus.position };
   }).filter(bus => bus.status === "active"))();
   const selectedBus = buses.find((bus) => String(bus.id) === String(selectedBusId)) || null;
   const routeOptions = routes.map((route) => ({ id: getRouteId(route), label: route.routeName || route.routeCode || "Route" }));

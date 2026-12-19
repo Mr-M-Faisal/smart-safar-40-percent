@@ -99,12 +99,63 @@ test('UC-03 / FR-10–12 driver CRUD and transactional assignment conflicts', as
   await expect('/api/buses/' + bus._id, 'PUT', { status: 'active' }, admin, 400);
 });
 
+test('B03-B07 transaction guards, partial edits and shared stop ordering', async () => {
+  const makeRoute = name => expect('/api/routes','POST',{routeName:name,startPoint:'A',endPoint:'B'},admin,201);
+  const parent = await makeRoute('QA integrity');
+  const secondRoute = await makeRoute('QA shared');
+  const url = '/api/routes/' + parent._id;
+  for (const patch of [{routeName:''},{routeName:' '},{routeName:{}},{startPoint:null},{endPoint:42},{isActive:'false'}]) {
+    await expect(url,'PUT',patch,admin,400);
+  }
+  assert.equal((await Route.findById(parent._id)).routeName,'QA integrity');
+  const missing = String(new mongoose.Types.ObjectId());
+  await expect('/api/routes/'+missing,'PUT',{description:'test'},admin,404);
+  const data = {route:parent._id,stopName:'Latitude zero',latitude:0,longitude:0,stopOrder:1};
+  const count = await Stop.countDocuments();
+  for(const latitude of [null,undefined,false,'',' ',[],{},'bad',90.01,-90.01,'Infinity','0x1']){
+    await expect('/api/stops','POST',{...data,latitude},admin,400);
+  }
+  for(const longitude of [null,true,' ',180.01,-180.01]) await expect('/api/stops','POST',{...data,longitude},admin,400);
+  for(const stopOrder of [0,-1,1.2,true,[],null]) await expect('/api/stops','POST',{...data,stopOrder},admin,400);
+  await expect('/api/stops','POST',{...data,route:missing},admin,404);
+  assert.equal(await Stop.countDocuments(),count);
+  const inserted = await expect('/api/stops','POST',data,admin,201);
+  const shared = await expect('/api/stops','POST',{...data,route:secondRoute._id},admin,201);
+  assert.equal(inserted._id,shared._id);
+  const stopUrl = '/api/stops/'+inserted._id;
+  await expect(stopUrl,'PUT',{routeStopId:inserted.routeStopId,route:missing},admin,404);
+  await expect(stopUrl,'PUT',{routeStopId:inserted.routeStopId,longitude:''},admin,400);
+  const partial = await expect(stopUrl,'PUT',{routeStopId:inserted.routeStopId,stopOrder:3},admin,200);
+  assert.equal(partial.latitude,0);
+  assert.equal((await RouteStop.findById(shared.routeStopId)).stopOrder,1);
+  const contenders = await Promise.all(['East','West'].map((stopName,i)=>request('/api/stops','POST',{...data,stopName,latitude:i?90:-90,longitude:i?180:-180},admin)));
+  assert.deepEqual(contenders.map(r=>r.status).sort(),[201,409]);
+  assert.equal(await Stop.countDocuments(),count+2);
+  await expect(stopUrl,'PUT',{routeStopId:inserted.routeStopId,stopOrder:1},admin,409);
+  await expect(url,'DELETE',undefined,admin,200);
+  await expect('/api/stops','POST',{...data,stopOrder:4},admin,409);
+  await expect('/api/routes/'+secondRoute._id,'DELETE',undefined,admin,200);
+});
+
+test('B11 public list and detail omit driver, admin fleet remains protected',async()=>{
+  for(const token of [null,passenger.token]){
+    const list=await expect('/api/buses','GET',undefined,token,200);
+    const item=await expect('/api/buses/'+bus._id,'GET',undefined,token,200);
+    for(const value of [list,item])assert.doesNotMatch(JSON.stringify(value),/"(?:driver|phone|email|password|token|recentSpeeds|__v)":/i);
+  }
+  await expect('/api/admin/fleet','GET',undefined,passenger.token,403);
+  assert.ok((await expect('/api/admin/fleet','GET',undefined,admin,200)).some(row=>row.driver?._id===driver._id));
+});
+
 test('UC-04, UC-07 / FR-13–15,18–25 start shift, validate GPS, save, ETA, rooms and reconnect', async () => {
   const url = '/api/buses/' + bus._id + '/location';
   const position = { latitude: 31.418, longitude: 73.079, speed: 20, accuracy: 12, heading: 90 };
   await expect(url, 'PATCH', position, driver.token, 403);
   await expect(url, 'PATCH', position, passenger.token, 403);
   const starts = await Promise.all([request('/api/buses/assigned/start-shift', 'POST', {}, driver.token), request('/api/buses/assigned/start-shift', 'POST', {}, driver.token)]);
+  await expect('/api/routes/'+route._id,'DELETE',undefined,admin,409);
+  await expect('/api/routes/'+route._id,'PUT',{isActive:false},admin,409);
+  assert.equal((await Route.findById(route._id)).isActive,true);
   assert.deepEqual(starts.map(r => r.status).sort(), [201, 409]);
   await expect('/api/buses/' + bus._id, 'PUT', { driver: null }, admin, 409);
   for (const invalid of [{ latitude: 91 }, { longitude: '73' }, { speed: -1 }, { accuracy: 101 }, { heading: 360 }, { timestamp: Date.now() - 60000 }, { timestamp: Date.now() + 60000 }]) await expect(url, 'PATCH', { ...position, ...invalid }, driver.token, 400);
@@ -182,6 +233,38 @@ test('Phase 2 REST and socket operations are absent; only six models remain', as
     const serverSocket = io.sockets.sockets.get(socket.id);
     assert.equal(serverSocket.listenerCount('watchDriverBookings'), 0);
   } finally { socket.disconnect(); }
+});
+
+test('B03 shift start and route retirement serialize on the route', async () => {
+  const url = '/api/routes/' + route._id;
+  const start = '/api/buses/assigned/start-shift';
+  const [started, retired] = await Promise.all([
+    request(start,'POST',{},driver.token), request(url,'DELETE',undefined,admin),
+  ]);
+  assert.ok((started.status === 201 && retired.status === 409) || (started.status === 409 && retired.status === 200));
+  const active = await Shift.exists({ route: route._id, status: 'active' });
+  assert.equal(Boolean(active), (await Route.findById(route._id)).isActive);
+  if (active) {
+    await expect('/api/buses/assigned/end-shift','POST',{},driver.token,200);
+    await expect(url,'DELETE',undefined,admin,200);
+  }
+  await expect(start,'POST',{},driver.token,409);
+  assert.equal(await Shift.countDocuments({ route: route._id, status: 'active' }),0);
+  await expect(url,'PUT',{isActive:true},admin,200);
+});
+
+test('B04 concurrent stop and retirement never leave a partial assignment',async()=>{
+  const parent=await expect('/api/routes','POST',{routeName:'Race', startPoint:'A', endPoint:'B'},admin,201);
+  const [created,retired]=await Promise.all([
+    request('/api/stops','POST',{route:parent._id,stopName:'Race point',latitude:31,longitude:73,stopOrder:1},admin),
+    request('/api/routes/'+parent._id,'DELETE',undefined,admin),
+  ]);
+  assert.equal(retired.status,200);
+  assert.ok([201,409].includes(created.status));
+  const n=created.status===201?1:0;
+  assert.equal(await RouteStop.countDocuments({route:parent._id}),n);
+  assert.equal(await Stop.countDocuments({stopName:'Race point'}),n);
+  assert.equal(await RouteStop.countDocuments({route: parent._id,stopOrder:1}),n);
 });
 
 test('driver and bus deletions clear assignments; deleted driver tokens cannot authenticate', async () => {

@@ -38,14 +38,16 @@ export function TransitProvider({ children }) {
     const updateBus = (update) => {
       const id = String(update?.busId || update?._id || update?.id || "");
       if (!id) return;
+      let accepted = false;
       const merge = (bus) => {
         if (String(bus._id) !== id) return bus;
         const merged = mergeTelemetry(bus, update);
+        if (merged !== bus) accepted = true;
         return merged === bus ? bus : { ...merged, ...(update.latitude != null ? { currentLocation: { latitude: update.latitude, longitude: update.longitude } } : {}) };
       };
       client.setQueriesData({ queryKey: ["transit", "buses"] }, (data) => data?.map(merge));
       client.setQueryData(["transit", "bus", id], (data) => data ? merge(data) : undefined);
-      if (Object.hasOwn(update, "etaMinutes")) client.setQueryData(["transit", "eta", id], update);
+      if (accepted && Object.hasOwn(update, "etaMinutes")) client.setQueryData(["transit", "eta", id], update);
     };
     const events = ["locationUpdate", "busLocation", "busUpdate"];
     events.forEach((event) => socket.on(event, updateBus));

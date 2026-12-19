@@ -5,7 +5,7 @@ export function hasFreshTelemetry(bus, now = Date.now()) {
   return bus?.status === "active" && !bus.isSaved && !bus.isOfflineCache &&
     Number.isFinite(position[0]) && Math.abs(position[0]) <= 90 &&
     Number.isFinite(position[1]) && Math.abs(position[1]) <= 180 &&
-    Number.isFinite(time) && time <= now && now - time <= LIVE_LOCATION_MAX_AGE_MS;
+    Number.isFinite(time) && time <= now && now - time < LIVE_LOCATION_MAX_AGE_MS;
 }
 export function mergeTelemetry(bus, update) {
   if (!update) return bus;

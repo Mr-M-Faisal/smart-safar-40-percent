@@ -25,6 +25,7 @@ import { useTransitQuery, useLiveConnection } from "../../hooks/useTransitQuery"
 import { transitQueries } from "../../lib/query/transitQueries";
 import { CacheStatus, useOnline } from "../common/CacheStatus";
 
+import { stopFields } from "../../lib/transit/format";
 import { hasFreshTelemetry, mergeTelemetry, liveEtaLabel } from "../../lib/transit/liveTelemetry";
 import { useTelemetryNow } from "../../hooks/useTelemetryNow";
 
@@ -47,8 +48,7 @@ function mergeUpdate(bus, update) {
     currentLocation,
     position: getPosition({ ...bus, ...update, currentLocation }),
     eta: Object.hasOwn(update, "etaMinutes") ? getEtaLabel(update.etaMinutes) : bus.eta,
-    nextStop: update.nextStop?.stopName || update.nextStop || bus.nextStop,
-    nextStopId: update.nextStop?._id || bus.nextStopId,
+    ...(Object.hasOwn(update, "nextStop") ? stopFields(update.nextStop) : {}),
     distanceKm: update.distanceKm ?? bus.distanceKm,
     lastLocationUpdate: update.lastLocationUpdate || bus.lastLocationUpdate,
   };
@@ -68,7 +68,7 @@ export default function BusDetailsPage({ busId }) {
   const online = useOnline();
   const connected = useLiveConnection();
   const eta = online && !etaQuery.isError && !etaQuery.isStale ? etaQuery.data : null;
-  const bus = busData ? { ...busData, position: getPosition(busData), eta: getEtaLabel(eta?.etaMinutes), nextStop: eta?.nextStop?.stopName, nextStopId: eta?.nextStop?._id, distanceKm: eta?.distanceKm } : null;
+  const bus = busData ? { ...busData, position: getPosition(busData), eta: getEtaLabel(eta?.etaMinutes), ...stopFields(eta?.nextStop), distanceKm: eta?.distanceKm } : null;
   const route = routeQuery.data;
   const storedStops = stopsQuery.data || [];
   const loading = busQuery.loading;

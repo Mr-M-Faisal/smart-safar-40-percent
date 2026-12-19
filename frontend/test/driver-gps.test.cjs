@@ -13,7 +13,9 @@ async function setup({ permissions, enabled = true, now = () => Date.now(), uplo
   let cadence, options, peak = 0;
   let effect, success, failure, cleanup, watches = 0, clears = 0, retries = 0, signal;
   const calls = [], states = [], updates = [], events = {};
-  const window = { setTimeout: () => 1, clearTimeout: () => {}, setInterval: (fn, ms) => { assert.equal(ms, 5000); cadence = fn; return 1; }, clearInterval: () => { cadence = null; }, isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
+  const timers = new Map();
+  let serial = 0;
+  const window = { setTimeout: (fn, ms) => { timers.set(++serial, {fn, at: ClockDate.now()+ms}); return serial; }, clearTimeout: id => timers.delete(id), setInterval: (fn, ms) => { assert.equal(ms, 5000); cadence = fn; return 1; }, clearInterval: () => { cadence = null; }, isSecureContext: true, addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
   const navigator = { permissions, onLine: true, geolocation: { watchPosition: (ok, fail, opts) => { options = opts; watches++; peak = Math.max(peak, watches - clears); success = ok; failure = fail; return 7; }, clearWatch: () => clears++ } };
   const document = { visibilityState: "visible", addEventListener: (name, fn) => events[name] = fn, removeEventListener: name => delete events[name] };
   let stateIndex = 0;
@@ -21,7 +23,7 @@ async function setup({ permissions, enabled = true, now = () => Date.now(), uplo
   const hook = await load("hooks/useDriverLocation.js", { react, "../lib/transit/gpsDiagnostics": diagnostics, "../lib/transit/driverGps": model, "../services/busService": { busService: { updateLocation: async (...args) => { calls.push(args); signal = args[2].signal; return upload(); } } } }, { window, navigator, document, Date: ClockDate });
   hook.useDriverLocation({ bus: { _id: "bus" }, enabled, onUpdate: value => updates.push(value), onStatusChange: state => states.push(state) });
   cleanup = effect(); await Promise.resolve(); await Promise.resolve();
-  return { document, options: () => options, peak: () => peak, callback: () => success, tick: async () => { offset += 5000; cadence?.(); await new Promise(resolve=>setImmediate(resolve)); }, calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
+  return { document, options: () => options, peak: () => peak, callback: () => success, tick: async () => { offset += 5000; for (const [id,timer] of timers) if (timer.at <= ClockDate.now()) { timers.delete(id); timer.fn(); } cadence?.(); await new Promise(resolve=>setImmediate(resolve)); }, calls, states, updates, events, navigator, success: value => success(value), failure: value => failure(value), cleanup: () => cleanup?.(), watches: () => watches, clears: () => clears, retries: () => retries, signal: () => signal };
 }
 const fix = () => ({ timestamp: Date.now(), coords: { latitude: 31.4, longitude: 73.1, accuracy: 12, speed: 5 } });
 test("one watcher, confirmed uploads, units, and cleanup", async () => {
@@ -213,5 +215,17 @@ test("a previously denied browser permission never starts a watch", async () => 
   await rig.tick();
   assert.equal(rig.states.at(-1),"permission-denied");
   assert.equal(rig.watches(),0);
+  rig.cleanup();
+});
+
+test("B10/B13 transient provider error immediately followed by a fresh stationary callback keeps its watch",async()=>{
+  const now=Date.now(), rig=await setup({now:()=>now});
+  await rig.success({...fix(),timestamp:now-1000});
+  rig.failure({code:2});
+  await rig.success({...fix(),timestamp:now});
+  await rig.tick();
+  assert.equal(rig.calls.length,2);
+  assert.equal(rig.watches(),1);
+  assert.equal(rig.states.at(-1),"sharing");
   rig.cleanup();
 });

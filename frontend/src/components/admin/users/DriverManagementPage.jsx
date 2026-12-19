@@ -38,7 +38,7 @@ function DriverOperations() {
   const loadBuses = useCallback(async () => {
     const id = ++sequence.current;
     setBusLoading(true); setBusError(false);
-    try { const result = await busService.list(); if (id === sequence.current) setBuses(result); }
+    try { const result = await busService.adminFleet(); if (id === sequence.current) setBuses(result); }
     catch { if (id === sequence.current) setBusError(true); }
     finally { if (id === sequence.current) setBusLoading(false); }
   }, []);

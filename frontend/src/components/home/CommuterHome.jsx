@@ -42,9 +42,9 @@ export default function CommuterHome() {
       if (!active) return;
       const current = Date.now();
       setNow(current);
-      const deadlines = [...(busesQuery.data || []), ...liveUpdates].map((bus) => new Date(bus.lastLocationUpdate || 0).getTime() + 30001).filter((deadline) => Number.isFinite(deadline) && deadline > current);
+      const deadlines = [...(busesQuery.data || []), ...liveUpdates].map((bus) => new Date(bus.lastLocationUpdate || 0).getTime() + 30000).filter((deadline) => Number.isFinite(deadline) && deadline > current);
       window.clearTimeout(timer);
-      if (deadlines.length) timer = window.setTimeout(update, Math.min(Math.min(...deadlines) - current, 30001));
+      if (deadlines.length) timer = window.setTimeout(update, Math.min(Math.min(...deadlines) - current, 30000));
     };
     queueMicrotask(update);
     document.addEventListener("visibilitychange", update);
@@ -53,7 +53,7 @@ export default function CommuterHome() {
 
   function hasCurrentTelemetry(bus) {
     const updated = new Date(bus.lastLocationUpdate || 0).getTime();
-    return online && connected && !busesQuery.isError && !busesQuery.isStale && now > 0 && updated > 0 && updated <= now && now - updated <= 30000;
+    return online && connected && !busesQuery.isError && !busesQuery.isStale && now > 0 && updated > 0 && updated <= now && now - updated < 30000;
   }
 
   const operatingBuses = buses.filter((bus) => bus.status === "active");

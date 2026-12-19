@@ -1,28 +1,28 @@
-const Route = require("../models/Route");
+const Route = require('../models/Route');
+const Shift = require('../models/Shift');
+const { ApiError, sendApiError } = require('../utils/apiError');
+const { runInTransaction } = require('../services/transactionService');
 
-const createRoute = async (req, res) => {
-  try {
-    const { routeNumber, routeName, startPoint, endPoint, description } = req.body;
-    if (!routeName || !startPoint || !endPoint) {
-      return res
-        .status(400)
-        .json({
-          message: " Route name, start point, and end point are required.",
-        });
-    }
-    const newRoute = await Route.create({
-      routeNumber,
-      routeName,
-      startPoint,
-      endPoint,
-      description,
-    });
-
-    res.status(201).json(newRoute);
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
+function fields(body, create = false) {
+  const values = {};
+  for (const key of ['routeName','startPoint','endPoint','routeNumber','description']) {
+    const required = ['routeName','startPoint','endPoint'].includes(key);
+    if (!Object.hasOwn(body || {}, key) && !(create && required)) continue;
+    if (typeof body?.[key] !== 'string' || (required && !body[key].trim())) throw new ApiError(400, 'Provide valid route details.');
+    values[key] = body[key].trim();
   }
-};
+  if (!create && Object.hasOwn(body || {}, 'isActive')) {
+    if (typeof body.isActive !== 'boolean') throw new ApiError(400, 'Invalid route status.');
+    values.isActive = body.isActive;
+  }
+  if (!Object.keys(values).length) throw new ApiError(400, 'Provide route details.');
+  return values;
+}
+
+async function createRoute(req, res) {
+  try { res.status(201).json(await Route.create(fields(req.body, true))); }
+  catch (error) { sendApiError(res, error, 'Unable to create route.'); }
+}
 const getRoutes = async (req, res) => {
   try {
     // Only map consumers opt into stored outbound/return road coordinates.
@@ -30,7 +30,7 @@ const getRoutes = async (req, res) => {
       .select(req.query.includeGeometry === 'true' ? '' : '-geometry')
       .sort({ createdAt: -1 }).lean();
     res.status(200).json(routes);
-  } catch (error) {
+  } catch {
     res.status(500).json({ message: "Server error" });
   }
 };
@@ -42,40 +42,28 @@ const getRouteById = async (req, res) => {
       return res.status(404).json({ message: "Route not found" });
     }
     res.status(200).json(route);
-  } catch (error) {
+  } catch {
     res.status(500).json({ message: "Server error" });
   }
 };
 
-const updateRoute = async (req, res) => {
+
+async function changeRoute(req, res, retire) {
   try {
-    const updatedRoute = await Route.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
+    const values = retire ? { isActive: false } : fields(req.body);
+    const route = await runInTransaction(async session => {
+      const updated = await Route.findByIdAndUpdate(req.params.id, { $set: values }, { session, new: true, runValidators: true });
+      if (!updated) throw new ApiError(404, 'Route not found.');
+      if (values.isActive === false && await Shift.exists({ route: updated._id, status: 'active' }).session(session)) {
+        throw new ApiError(409, 'End active shifts before deactivating this route.');
+      }
+      return updated;
     });
-    if (!updatedRoute) {
-      return res.status(404).json({ message: "Route not found" });
-    }
-    res.status(200).json(updatedRoute);
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
-  }
-};
-const deleteRoute = async (req, res) => {
-  try {
-    const route = await Route.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
-      { new: true },
-    );
-    if (!route) {
-      return res.status(404).json({ message: "Route not found" });
-    }
-    res.status(200).json({ message: "Route deleted successfully" });
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
-  }
-};
+    res.json(retire ? { message: 'Route deleted successfully' } : route);
+  } catch (error) { sendApiError(res, error, 'Unable to update route.'); }
+}
+const updateRoute = (req, res) => changeRoute(req, res, false);
+const deleteRoute = (req, res) => changeRoute(req, res, true);
 
 module.exports = {
   createRoute,

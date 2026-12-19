@@ -5,7 +5,7 @@ const invalidate = () => invalidateTransit(["routes", "geometry", "route", "stop
 export const routeService = {
   list: (params) => readQuery(transitQueries.routes(params)),
   listWithGeometry: () => readQuery(transitQueries.geometry()),
-  get: (id) => readQuery(transitQueries.route(id)),
+  get: (id, config) => config?.signal ? api.get(API_PATHS.routes + "/" + id, config).then(({ data }) => data) : readQuery(transitQueries.route(id)),
   create: async (payload) => { const { data } = await api.post(API_PATHS.routes, payload); await invalidate(); return data; },
   update: async (id, payload) => { const { data } = await api.put(API_PATHS.routes + "/" + id, payload); await invalidate(); return data; },
   delete: async (id) => { const { data } = await api.delete(API_PATHS.routes + "/" + id); await invalidate(); return data; },

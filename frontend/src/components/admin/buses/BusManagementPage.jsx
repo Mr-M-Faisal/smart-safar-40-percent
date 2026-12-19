@@ -50,7 +50,7 @@ function BusOperations() {
     const id = ++sequence.current;
     setLoading(true);
     setError(false);
-    const [fleet, routeList] = await Promise.allSettled([busService.list(), routeService.list()]);
+    const [fleet, routeList] = await Promise.allSettled([busService.adminFleet(), routeService.list()]);
     if (id !== sequence.current) return;
     if (fleet.status === "fulfilled") setBuses(fleet.value);
     else setError(true);

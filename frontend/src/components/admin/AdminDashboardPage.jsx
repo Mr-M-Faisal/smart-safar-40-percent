@@ -31,31 +31,46 @@ function Dashboard({ profile }) {
   const liveUpdates = useLiveBuses([]);
   const [sections, setSections] = useState(initialSections);
   const [connection, setConnection] = useState(socket.connected ? 'live' : 'connecting');
+  const refreshRequest = useRef(null);
+  const overviewVersion = useRef(0);
   const request = useRef(null);
   const [accessError, setAccessError] = useState(false);
-  const load = useCallback(() => {
-    request.current?.abort();
+  const load = useCallback((overviewOnly = false) => {
+    const keys = overviewOnly === true ? ["overview"] : Object.keys(groups);
+    refreshRequest.current?.abort();
+    if (overviewOnly !== true) request.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
-    setSections((current) => Object.fromEntries(Object.keys(initialSections).map((key) => [key, { ...current[key], status: 'loading' }])));
+    if (overviewOnly !== true) request.current = controller;
+    else refreshRequest.current = controller;
+    const version = ++overviewVersion.current;
+    if (overviewOnly !== true) setSections((current) => Object.fromEntries(Object.keys(initialSections).map((key) => [key, { ...current[key], status: 'loading' }])));
     setAccessError(false);
     // KPI work starts first; each group commits independently. Slow map
     // queries never prevent successful overview results from appearing.
-    for (const group of Object.keys(groups)) {
+    for (const group of keys) {
       adminService.getDashboard(group, { signal: controller.signal }).then((results) => {
+        if (group === "overview" && version !== overviewVersion.current) return;
         if (!controller.signal.aborted) setSections((current) => ({ ...current, ...results }));
       }).catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || (group === "overview" && version !== overviewVersion.current)) return;
         if ([401, 403].includes(error.response?.status)) { controller.abort(); setAccessError(true); setSections(initialSections); return; }
         setSections((current) => ({ ...current, ...Object.fromEntries(groups[group].map((key) => [key, { status: 'error' }])) }));
       });
     }
   }, []);
-  useEffect(() => { let active = true; queueMicrotask(() => { if (active) load(); }); return () => { active = false; request.current?.abort(); }; }, [load]);
+  useEffect(() => { let active = true; queueMicrotask(() => { if (active) load(); }); return () => { active = false; refreshRequest.current?.abort(); request.current?.abort(); }; }, [load]);
   const buses = sections.buses.data || emptyList;
   // Socket connection lifecycle
   useEffect(() => {
-    const markLive = () => setConnection("live");
+    let timer;
+    const reconcile = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => load(true), 80);
+    };
+    const resume = () => { if (document.visibilityState === "visible") reconcile(); };
+    const markLive = () => { setConnection("live"); reconcile(); };
+    socket.on("shiftsChanged", reconcile);
+    document.addEventListener("visibilitychange", resume);
     const markOffline = () => setConnection("offline");
 
     socket.on("connect", markLive);
@@ -63,11 +78,14 @@ function Dashboard({ profile }) {
     socket.on("connect_error", markOffline);
 
     return () => {
+      clearTimeout(timer);
+      socket.off("shiftsChanged", reconcile);
+      document.removeEventListener("visibilitychange", resume);
       socket.off("connect", markLive);
       socket.off("disconnect", markOffline);
       socket.off("connect_error", markOffline);
     };
-  }, [socket]);
+  }, [socket, load]);
 
   useEffect(() => {
     const watch = () => buses.forEach(bus => socket.emit("watchBus", bus._id));

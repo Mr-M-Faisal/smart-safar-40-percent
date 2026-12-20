@@ -1,4 +1,5 @@
 "use client";
+import { displayName } from "../../lib/accountLabel";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -22,7 +23,7 @@ function Profile({ user }) {
   const router = useRouter();
   const [profile, setProfile] = useState(user);
   const [dialog, setDialog] = useState("");
-  const [draft, setDraft] = useState({ name: user.name || "", phone: user.phone || "" });
+  const [draft, setDraft] = useState({ name: displayName(user) || "", phone: user.phone || "" });
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState(user.profileImage || "");
   const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -34,7 +35,7 @@ function Profile({ user }) {
 
   useEffect(() => () => { if (preview.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
 
-  const initials = profile.name?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SS";
+  const initials = displayName(profile)?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SS";
   const accountLabel = profile.role ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1) : "Passenger";
 
   function closeDialog() {
@@ -42,7 +43,7 @@ function Profile({ user }) {
   }
 
   function openEdit() {
-    setDraft({ name: profile.name || "", phone: profile.phone || "" });
+    setDraft({ name: displayName(profile) || "", phone: profile.phone || "" });
     setPhoto(null); setPreview(profile.profileImage || ""); setFormError(""); setDialog("edit");
   }
 
@@ -60,7 +61,7 @@ function Profile({ user }) {
     if (!draft.name.trim()) { setFormError("Enter your name."); return; }
     setBusy(true); setFormError("");
     try {
-      const values = { name: draft.name.trim(), phone: draft.phone.trim() };
+      const values = { name: draft.name.trim() === displayName(profile) ? profile.name : draft.name.trim(), phone: draft.phone.trim() };
       if (photo) values.profileImage = await fileToDataUrl(photo);
       const saved = await updateProfile(values);
       setProfile(saved); setNotice("Profile updated successfully."); closeDialog();
@@ -94,7 +95,7 @@ function Profile({ user }) {
               <div className="flex min-w-0 items-center gap-4 sm:gap-5">
                 <ProfileAvatar src={profile.profileImage} initials={initials} size="large" />
                 <div className="min-w-0">
-                  <h1 className="truncate text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">{profile.name}</h1>
+                  <h1 className="truncate text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">{displayName(profile)}</h1>
                   <p className="mt-1 truncate text-sm text-[var(--muted)]">{profile.email}</p>
                   <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--primary-border)] bg-white/75 px-2.5 py-1 text-xs font-bold text-[var(--primary-ink)] backdrop-blur-sm">
                     <BadgeCheck size={14} /> {accountLabel} account

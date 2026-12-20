@@ -43,9 +43,10 @@ export function TransitProvider({ children }) {
         if (String(bus._id) !== id) return bus;
         const merged = mergeTelemetry(bus, update);
         if (merged !== bus) accepted = true;
-        return merged === bus ? bus : { ...merged, ...(update.latitude != null ? { currentLocation: { latitude: update.latitude, longitude: update.longitude } } : {}) };
+        return merged === bus ? bus : { ...merged, ...(update.lastLocationUpdate && update.latitude != null ? { isSaved: false, isOfflineCache: false } : {}), ...(update.latitude != null ? { currentLocation: { latitude: update.latitude, longitude: update.longitude } } : {}) };
       };
-      client.setQueriesData({ queryKey: ["transit", "buses"] }, (data) => data?.map(merge));
+      client.setQueriesData({ queryKey: ["transit", "buses"] }, (data) =>
+        data?.some(bus => String(bus._id) === id) ? data.map(merge) : data);
       client.setQueryData(["transit", "bus", id], (data) => data ? merge(data) : undefined);
       if (accepted && Object.hasOwn(update, "etaMinutes")) client.setQueryData(["transit", "eta", id], update);
     };

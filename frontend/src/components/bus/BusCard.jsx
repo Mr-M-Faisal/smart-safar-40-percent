@@ -9,7 +9,7 @@ import { useTelemetryNow } from "../../hooks/useTelemetryNow";
 
 
 export function BusCard({ bus, onSelect, selected = false }) {
-  const now = useTelemetryNow();
+  const now = useTelemetryNow(bus);
   const fresh = hasFreshTelemetry(bus, now);
   const operating = bus.status === "active" || bus.status === "Active" || ["On Time", "Delayed", "Arriving"].includes(bus.status);
   const liveDetails = [

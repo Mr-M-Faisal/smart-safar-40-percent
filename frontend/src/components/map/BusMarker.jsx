@@ -4,7 +4,8 @@ import { memo, useEffect, useMemo, useRef } from "react";
 import { traceMarkerPosition } from "../../lib/transit/gpsDiagnostics";
 import { Marker, Popup } from "react-leaflet";
 import { createBusMapIcon } from "./transitMarkerIcons";
-import { freshMapFix, nextMapHeading } from "../../lib/transit/mapHeading";
+import { hasFreshTelemetry, LIVE_LOCATION_MAX_AGE_MS } from "../../lib/transit/liveTelemetry";
+import { nextMapHeading } from "../../lib/transit/mapHeading";
 
 function BusMarkerView({ position, bus, onSelect, selected = false, stale = false }) {
   const markerRef = useRef(null);
@@ -17,8 +18,7 @@ function BusMarkerView({ position, bus, onSelect, selected = false, stale = fals
     const id = bus?.id || bus?._id || bus?.busId;
     if (identity.current !== id) { history.current = null; identity.current = id; }
     const update = () => {
-      const unavailable = stale || bus?.isSaved || bus?.status !== "active" ||
-        !freshMapFix(position, bus?.lastLocationUpdate);
+      const unavailable = stale || !hasFreshTelemetry({ ...bus, position });
       history.current = nextMapHeading(history.current, {
         position, timestamp: bus?.lastLocationUpdate, heading: bus?.heading,
         accuracy: bus?.accuracy, speed: bus?.speed, stale: unavailable,
@@ -38,8 +38,11 @@ function BusMarkerView({ position, bus, onSelect, selected = false, stale = fals
       if (element) element.title = `${label}: ${description}`;
     };
     update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
+    const remaining = Date.parse(bus?.lastLocationUpdate || "") + LIVE_LOCATION_MAX_AGE_MS - Date.now();
+    if (remaining > 0 && remaining <= LIVE_LOCATION_MAX_AGE_MS) {
+      const timer = setTimeout(update, remaining);
+      return () => clearTimeout(timer);
+    }
   }, [position, bus, selected, stale, label]);
   if (!position) return null;
   return <Marker ref={markerRef} position={position} title={label} icon={icon} zIndexOffset={selected ? 450 : 300} riseOnHover eventHandlers={{ click: () => onSelect?.(bus) }}><Popup><strong>{label}</strong><p className="mt-1">Map remains north-up. Direction appears when reliable GPS is available.</p></Popup></Marker>;

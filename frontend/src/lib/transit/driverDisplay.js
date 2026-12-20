@@ -6,6 +6,15 @@ export function driverDisplay({ bus, eta, shiftActive, gpsStatus = {}, errors = 
   const age = now - updatedAt;
   const fresh = Number.isFinite(age) && age >= 0 && age < DRIVER_LOCATION_MAX_AGE_MS;
   const available = shiftActive && fresh && gpsStatus.state === "sharing";
+  // A provider warning describes acquisition, not the validity of a saved server result.
+  const confirmedAt = Date.parse(eta?.lastLocationUpdate ?? "");
+  const sameDirection = !eta?.direction || !bus?.direction || eta.direction === bus.direction;
+  const confirmed = Number.isFinite(confirmedAt) && confirmedAt <= updatedAt &&
+    now >= confirmedAt && now - confirmedAt < DRIVER_LOCATION_MAX_AGE_MS;
+  const transient = ["starting", "weak", "unavailable", "server", "database", "rejected"].includes(gpsStatus.state);
+  const showEstimate = fresh && sameDirection && (!bus?.status || bus.status === "active") &&
+    !bus?.isSaved && !bus?.isOfflineCache &&
+    (confirmed ? available || transient : available && !Object.hasOwn(eta || {}, "lastLocationUpdate"));
   const labels = {
     starting: "Finding your location", weak: "Weak GPS Signal",
     "permission-denied": "Location Permission Required", unavailable: "Location Services Unavailable",
@@ -23,7 +32,7 @@ export function driverDisplay({ bus, eta, shiftActive, gpsStatus = {}, errors = 
     currentLocation: !errors.eta && eta?.currentStop?.stopName || "Not reported",
     nextStop: nextStop || "Not available",
     arrival: !shiftActive || errors.eta || !nextStop ? "Not available"
-      : !available || !validEta ? "Not available"
+      : !showEstimate || !validEta ? "Not available"
       : minutes <= 1 ? "Arriving" : Math.round(minutes) + " min",
   };
 }

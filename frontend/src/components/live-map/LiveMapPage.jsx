@@ -29,7 +29,8 @@ import { useTransitQuery, useTransitQueries } from "../../hooks/useTransitQuery"
 import { transitQueries } from "../../lib/query/transitQueries";
 import { CacheStatus } from "../common/CacheStatus";
 
-import { mergeTelemetry, liveEtaLabel } from "../../lib/transit/liveTelemetry";
+import { useTelemetryNow } from "../../hooks/useTelemetryNow";
+import { hasFreshTelemetry, matchingEta, mergeTelemetry, liveEtaLabel } from "../../lib/transit/liveTelemetry";
 
 import { LiveBusSearch } from "./LiveBusSearch";
 import { INITIAL_SEARCH, liveBusSearchReducer, searchBuses, routeSearchIndex } from "../../lib/live-map/liveBusSearch";
@@ -37,20 +38,13 @@ import { isValidPosition } from "../../lib/transit/coordinates";
 
 const emptyList = [];
 
-const STALE_AFTER_MS = 30000;
+
 
 function routeGeometry(route, direction = "outbound") {
   const points = route?.geometry?.[direction === "return" ? "return" : "outbound"];
   return Array.isArray(points) && points.length > 1 ? points.filter((point) => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1])) : [];
 }
 
-function isStale(bus, now) {
-  if (bus.isSaved) return true;
-  if (bus.status !== "active") return false;
-  if (!bus.lastLocationUpdate) return true;
-  const updated = new Date(bus.lastLocationUpdate).getTime();
-  return !Number.isFinite(updated) || updated > now || now - updated >= STALE_AFTER_MS;
-}
 
 export default function LiveMapPage() {
   const socket = useSocket();
@@ -65,7 +59,7 @@ export default function LiveMapPage() {
   const etaQueries = useTransitQueries(busData.map((bus) => transitQueries.eta(bus._id)));
   const routeStops = routes.map((route, index) => ({ route, stops: stopsQueries[index]?.data || [] }));
   const routeMap = Object.fromEntries(routes.map((route) => [getRouteId(route), route]));
-  const apiBuses = busData.map((bus, index) => normalizeBus(bus, !etaQueries[index]?.isStale ? etaQueries[index]?.data : null, routeMap));
+  const apiBuses = busData.map((bus, index) => normalizeBus(bus, matchingEta(bus, etaQueries[index]?.data), routeMap));
   const dataLoading = routesQuery.loading || busesQuery.loading;
   const dataError = routesQuery.isError || busesQuery.isError;
   const loadData = () => { routesQuery.refetch(); busesQuery.refetch(); stopsQueries.forEach((query) => query.refetch()); etaQueries.forEach((query) => query.refetch()); };
@@ -75,7 +69,7 @@ export default function LiveMapPage() {
   const [userLocation, setUserLocation] = useState(null);
   const [locationNotice, setLocationNotice] = useState("");
   const [tileError, setTileError] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useTelemetryNow(busData);
   const [online, setOnline] = useState(true);
   const [cacheReady, setCacheReady] = useState(false);
 
@@ -89,7 +83,6 @@ export default function LiveMapPage() {
     });
     return () => { active = false; };
   }, []);
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
 
   useEffect(() => {
     const goOffline = () => { setOnline(false); setConnection("offline"); };
@@ -109,7 +102,7 @@ export default function LiveMapPage() {
 
   const buses = (() => apiBuses.map((bus) => {
     const update = liveUpdates.find((item) => String(item.id || item._id || item.busId) === String(bus.id));
-    const saved = !online || busesQuery.isError || busesQuery.isStale || connection !== "live";
+    const saved = !online || connection !== "live" || Boolean(bus.isOfflineCache || bus.isSaved);
     if (!update || mergeTelemetry(bus, update) === bus) return { ...bus, isSaved: saved };
     const direction = ["return", "outbound"].includes(update.direction) ? update.direction : bus.direction;
     const origin = direction === "return" ? bus.routeEnd : bus.routeStart;
@@ -149,7 +142,7 @@ export default function LiveMapPage() {
   return <div className="live-map-page min-h-screen overflow-x-hidden bg-[var(--background)]"><Navbar /><main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"><header className="premium-card premium-card--primary premium-card--imagery flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-end sm:p-7"><CardBackdrop visual="transit" priority /><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--primary-ink)]">Live transit</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">Track buses in real time.</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">See active buses, road-following routes, stops and estimated arrival times across Faisalabad.</p></div><Badge tone={connection === "live" ? "success" : connection === "offline" ? "danger" : "warning"}>{connection === "live" ? "Live network" : !online ? "Device offline" : connection === "offline" ? "Updates unavailable" : "Connecting"}</Badge></header>
     <CacheStatus query={routesQuery} />{connection === "offline" && <Notice icon={<WifiOff size={17} />} text={!online ? "You are offline. Live information is unavailable." : "Live updates are unavailable. Showing last known information."} />}{connection === "connecting" && <Notice icon={<Wifi size={16} />} text="Connecting to live transit updates..." />}{locationNotice && <Notice text={locationNotice} />}
     <LiveBusSearch state={search} dispatch={dispatch} routes={routeOptions} results={filteredBuses} excluded={excluded} now={now} loading={dataLoading && !buses.length} error={dataError && !buses.length} onRetry={loadData} onSelect={selectBus} />
-    <section className="mt-6 grid gap-6 "><div className="map-v2-surface relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"><div className="relative"><ClientTransitMap zoomControl={false} center={[31.416, 73.078]} zoom={13} onTileError={() => setTileError(true)} className="h-[min(58vh,520px)] min-h-[360px] rounded-xl"><MapViewport disableAnimation={dataSaver.enabled} positions={mapPositions} fitKey={search.fitRevision} focusKey={search.cameraMode === "select" ? search.cameraRevision : null} focusPosition={search.cameraMode === "select" ? selectedBus?.position : null} followPosition={followBus && followAvailable ? selectedBus.position : null} onFollowSuspend={() => dispatch({ type: "suspend" })} persistViewport />{routeLines.map((line) => <RoutePolyline key={line.id} positions={line.positions} color={line.id === selectedRouteId ? "var(--primary)" : "var(--primary-border)"} showArrows={line.id === selectedRouteId} />)}{markers.map((bus) => <BusMarker key={bus.id} position={bus.position} bus={bus} selected={bus.id === selectedBus?.id} stale={isStale(bus, now)} onSelect={selectBus} />)}{visibleStops.map((stop) => <StopMarker key={`${stop.routeId}-${stop.routeStopId || stop.id}`} position={stop.position} stop={stop} next={String(stop.id) === String(selectedBus?.nextStopId)} selected={String(stop.id) === String(selectedStop?.id)} onSelect={(stop) => dispatch({ type: "stop", stop })} />)}<UserLocationMarker location={userLocation} /><MapControls onLocate={locateUser} onShowAll={showAllBuses} onToggleFollow={selectedBus ? toggleFollow : null} followActive={followBus} followDisabled={!followBus && !followAvailable} /></ClientTransitMap><LiveMapLegend showUser={Boolean(userLocation)} /></div>{dataLoading && !buses.length && <div className="pointer-events-none absolute left-4 top-4 z-[450] rounded-xl bg-[var(--card)] px-4 py-2 text-sm shadow-sm" role="status">Loading transit information...</div>}{tileError && <div className="absolute inset-x-4 top-4 z-[500] rounded-xl bg-[var(--card)] p-3 text-sm shadow-lg">Unable to load all map tiles. <button type="button" className="font-semibold text-[var(--primary-ink)] underline" onClick={() => setTileError(false)}>Try again</button></div>}{selectedBus && <div className="map-live-sheet absolute bottom-4 left-4 right-4 z-[500] sm:max-w-sm" role="region" aria-label={`Bus details for ${selectedBus.number || selectedBus.busNumber || "selected bus"}`}><BusTrackingSheet key={selectedBus.id} bus={selectedBus} now={now} online={online} followActive={followBus} onToggleFollow={toggleFollow} hiddenByFilters={!filteredBuses.includes(selectedBus)} onClose={() => dispatch({ type: "close-selection" })} /></div>}{selectedStop && <div className="map-live-sheet absolute bottom-4 left-4 right-4 z-[500] sm:max-w-sm" role="region" aria-label={`Stop details for ${selectedStop.name || selectedStop.stopName || "selected stop"}`}><StopDetailsPanel stop={selectedStop} onClose={() => dispatch({ type: "close-selection" })} /></div>}</div>
+    <section className="mt-6 grid gap-6 "><div className="map-v2-surface relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"><div className="relative"><ClientTransitMap zoomControl={false} center={[31.416, 73.078]} zoom={13} onTileError={() => setTileError(true)} className="h-[min(58vh,520px)] min-h-[360px] rounded-xl"><MapViewport disableAnimation={dataSaver.enabled} positions={mapPositions} fitKey={search.fitRevision} focusKey={search.cameraMode === "select" ? search.cameraRevision : null} focusPosition={search.cameraMode === "select" ? selectedBus?.position : null} followPosition={followBus && followAvailable ? selectedBus.position : null} onFollowSuspend={() => dispatch({ type: "suspend" })} persistViewport />{routeLines.map((line) => <RoutePolyline key={line.id} positions={line.positions} color={line.id === selectedRouteId ? "var(--primary)" : "var(--primary-border)"} showArrows={line.id === selectedRouteId} />)}{markers.map((bus) => <BusMarker key={bus.id} position={bus.position} bus={bus} selected={bus.id === selectedBus?.id} stale={!hasFreshTelemetry(bus, now)} onSelect={selectBus} />)}{visibleStops.map((stop) => <StopMarker key={`${stop.routeId}-${stop.routeStopId || stop.id}`} position={stop.position} stop={stop} next={String(stop.id) === String(selectedBus?.nextStopId)} selected={String(stop.id) === String(selectedStop?.id)} onSelect={(stop) => dispatch({ type: "stop", stop })} />)}<UserLocationMarker location={userLocation} /><MapControls onLocate={locateUser} onShowAll={showAllBuses} onToggleFollow={selectedBus ? toggleFollow : null} followActive={followBus} followDisabled={!followBus && !followAvailable} /></ClientTransitMap><LiveMapLegend showUser={Boolean(userLocation)} /></div>{dataLoading && !buses.length && <div className="pointer-events-none absolute left-4 top-4 z-[450] rounded-xl bg-[var(--card)] px-4 py-2 text-sm shadow-sm" role="status">Loading transit information...</div>}{tileError && <div className="absolute inset-x-4 top-4 z-[500] rounded-xl bg-[var(--card)] p-3 text-sm shadow-lg">Unable to load all map tiles. <button type="button" className="font-semibold text-[var(--primary-ink)] underline" onClick={() => setTileError(false)}>Try again</button></div>}{selectedBus && <div className="map-live-sheet absolute bottom-4 left-4 right-4 z-[500] sm:max-w-sm" role="region" aria-label={`Bus details for ${selectedBus.number || selectedBus.busNumber || "selected bus"}`}><BusTrackingSheet key={selectedBus.id} bus={selectedBus} now={now} online={online} followActive={followBus} onToggleFollow={toggleFollow} hiddenByFilters={!filteredBuses.includes(selectedBus)} onClose={() => dispatch({ type: "close-selection" })} /></div>}{selectedStop && <div className="map-live-sheet absolute bottom-4 left-4 right-4 z-[500] sm:max-w-sm" role="region" aria-label={`Stop details for ${selectedStop.name || selectedStop.stopName || "selected stop"}`}><StopDetailsPanel stop={selectedStop} onClose={() => dispatch({ type: "close-selection" })} /></div>}</div>
 </section>
     {selectedRouteId && !routeLines.length && <Card className="mt-4 p-4 text-sm text-[var(--muted)]">Road geometry for this route is still being prepared. Stops remain visible, but no substitute line is shown.</Card>}
     <section className="mt-7"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary-ink)]">Network guide</p><h2 className="mt-1 text-xl font-bold text-[var(--foreground)]">Stops &amp; Popular Routes</h2></div><div className="grid gap-4 md:grid-cols-3"><Card treatment="stat" className="flex min-h-[158px] items-center p-5"><div><span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary-ink)]"><MapPinned size={18} /></span><p className="mt-4 text-2xl font-bold text-[var(--foreground)]">{visibleStops.length}</p><p className="text-sm font-semibold text-[var(--foreground)]">Stops visible</p><p className="mt-1 text-xs leading-5 text-[var(--muted)]">Tap a stop for route information.</p></div></Card>{routeCards.map((route) => <RouteCard key={route.id} route={route} />)}</div></section></main><Footer /></div>;

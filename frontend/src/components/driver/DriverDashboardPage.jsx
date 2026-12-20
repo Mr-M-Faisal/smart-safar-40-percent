@@ -87,7 +87,12 @@ function DriverOperations({ user, view }) {
       });
       setAccessIssue(false);
       setData(current => {
-        if (next.bus.status === "active" && current.bus?.status === "active" && String(current.profile.activeShift?._id) === String(next.profile.activeShift?._id) && String(current.bus?._id) === String(next.bus?._id) && isOlderLocation(next.bus.lastLocationUpdate, current.bus.lastLocationUpdate)) return { ...next, bus: current.bus, eta: current.eta };
+        if (next.bus.status === "active" && current.bus?.status === "active" && String(current.profile.activeShift?._id) === String(next.profile.activeShift?._id) && String(current.bus?._id) === String(next.bus?._id) &&
+            String(current.bus.route?._id || current.bus.route) === String(next.bus.route?._id || next.bus.route) &&
+            (isOlderLocation(next.bus.lastLocationUpdate, current.bus.lastLocationUpdate) ||
+              (next.errors.eta && next.bus.lastLocationUpdate === current.bus.lastLocationUpdate && next.bus.direction === current.bus.direction))) {
+          return { ...next, bus: current.bus, eta: current.eta, errors: { ...next.errors, eta: current.errors.eta } };
+        }
         return next;
       });
       return profile;
@@ -128,6 +133,8 @@ function DriverOperations({ user, view }) {
       if (String(location.busId) !== String(busId)) return;
       setData((current) => {
         if (String(current.bus?._id) !== String(location.busId)) return current;
+        const shift = current.profile.activeShift;
+        if (location.status !== "idle" && (!shift || Date.parse(location.lastLocationUpdate) < Date.parse(shift.startedAt))) return current;
         if (mergeTelemetry(current.bus, location) === current.bus) return current;
         const hasCoordinates = location.latitude != null && location.longitude != null;
         const hasEta = Object.hasOwn(location, "currentStop") || Object.hasOwn(location, "nextStop") || Object.hasOwn(location, "etaMinutes");
@@ -141,7 +148,7 @@ function DriverOperations({ user, view }) {
             status: location.status || current.bus.status,
             direction: location.direction || current.bus.direction,
           },
-          eta: hasEta ? { ...current.eta, direction: location.direction, currentStop: location.currentStop, nextStop: location.nextStop, etaMinutes: location.etaMinutes, distanceKm: location.distanceKm, terminalReached: location.terminalReached } : current.eta,
+          eta: location.status === "idle" ? null : hasEta ? { lastLocationUpdate: location.lastLocationUpdate, direction: location.direction, currentStop: location.currentStop, nextStop: location.nextStop, etaMinutes: location.etaMinutes, distanceKm: location.distanceKm, terminalReached: location.terminalReached } : current.eta,
           errors: { ...current.errors, eta: false },
         };
       });
@@ -161,15 +168,15 @@ function DriverOperations({ user, view }) {
 
   const locationUpdated = useCallback((updated) => {
     setData((current) => {
-      if (current.profile.activeShift?.status !== "active" || current.bus?._id !== updated._id || isOlderLocation(updated.lastLocationUpdate, current.bus.lastLocationUpdate)) return current;
+      if (current.profile.activeShift?._id !== activeShift?._id || current.profile.activeShift?.status !== "active" || current.bus?._id !== updated._id || isOlderLocation(updated.lastLocationUpdate, current.bus.lastLocationUpdate)) return current;
       return {
         ...current,
         bus: { ...current.bus, ...updated },
-        eta: { direction: updated.direction, currentStop: updated.currentStop, nextStop: updated.nextStop, etaMinutes: updated.etaMinutes, distanceKm: updated.distanceKm, terminalReached: updated.terminalReached },
+        eta: { lastLocationUpdate: updated.lastLocationUpdate, direction: updated.direction, currentStop: updated.currentStop, nextStop: updated.nextStop, etaMinutes: updated.etaMinutes, distanceKm: updated.distanceKm, terminalReached: updated.terminalReached },
         errors: { ...current.errors, eta: false },
       };
     });
-  }, []);
+  }, [activeShift?._id]);
 
   const locationStatusChanged = useCallback((state) => {
     if (state === "access-ended") load();
@@ -188,6 +195,7 @@ function DriverOperations({ user, view }) {
         ...current,
         profile: { ...current.profile, activeShift: result.shift },
         bus: { ...current.bus, ...result.shift.bus },
+        eta: null,
         route: current.route || result.shift.route,
       }));
       await load();
@@ -213,6 +221,7 @@ function DriverOperations({ user, view }) {
         ...current,
         profile: { ...current.profile, activeShift: null },
         bus: { ...current.bus, ...result.shift.bus },
+        eta: null,
       }));
       await load();
     } catch (requestError) {
@@ -238,10 +247,10 @@ function DriverOperations({ user, view }) {
     setReturnError("");
     try {
       const updated = await busService.startReturnTrip();
-      setData((current) => ({
+      setData((current) => current.bus?._id !== updated._id || !current.profile.activeShift || current.profile.activeShift._id !== activeShift?._id || isOlderLocation(updated.lastLocationUpdate, current.bus.lastLocationUpdate) ? current : ({
         ...current,
-        bus: current.bus?._id === updated._id ? { ...current.bus, ...updated } : current.bus,
-        eta: { direction: updated.direction, currentStop: updated.currentStop, nextStop: updated.nextStop, etaMinutes: updated.etaMinutes, distanceKm: updated.distanceKm, terminalReached: updated.terminalReached },
+        bus: { ...current.bus, ...updated },
+        eta: { lastLocationUpdate: updated.lastLocationUpdate, direction: updated.direction, currentStop: updated.currentStop, nextStop: updated.nextStop, etaMinutes: updated.etaMinutes, distanceKm: updated.distanceKm, terminalReached: updated.terminalReached },
         errors: { ...current.errors, eta: false },
       }));
     } catch (requestError) {
@@ -250,7 +259,7 @@ function DriverOperations({ user, view }) {
       returnInFlight.current = false;
       setReturnBusy(false);
     }
-  }, []);
+  }, [activeShift?._id]);
   const locationControl = useDriverLocation({ bus: data.bus, shiftId: activeShift?._id, startedAt: activeShift?.startedAt, enabled: shiftActive && !accessIssue, onUpdate: locationUpdated, onStatusChange: locationStatusChanged });
   const gpsStatus = locationControl.gps;
   const { bus, route, stops, eta, errors } = data;

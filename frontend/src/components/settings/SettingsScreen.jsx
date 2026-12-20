@@ -1,4 +1,5 @@
 "use client";
+import { displayName } from "../../lib/accountLabel";
 import Link from "../common/SmartLink";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronRight, FileText, Info, Palette, SlidersHorizontal, UserRound } from "lucide-react";
@@ -16,7 +17,7 @@ function SettingsContent({ user, section, version }) {
   return <>
     <header className="native-settings__header">{section !== "main" && <Link href="/settings" aria-label="Back to Settings"><ArrowLeft size={20} /></Link>}<h1>{titles[section]}</h1></header>
     {section === "main" ? <>
-      <Link href="/profile" className="native-settings__profile"><span className="settings-avatar">{user.name?.slice(0, 1).toUpperCase() || "S"}</span><span><strong>{user.name}</strong><small>{user.email}</small></span><ChevronRight size={18} /></Link>
+      <Link href="/profile" className="native-settings__profile"><span className="settings-avatar">{displayName(user)?.slice(0, 1).toUpperCase() || "S"}</span><span><strong>{displayName(user)}</strong><small>{user.email}</small></span><ChevronRight size={18} /></Link>
       <SettingsGroup title="Account"><SettingsRow href="/profile" icon={UserRound} title="Profile" description="View and edit your account" /></SettingsGroup>
       <SettingsGroup title="Personalization"><SettingsRow href="/settings/appearance" icon={Palette} title="Appearance" description="Light, dark and accent colours" /></SettingsGroup>
       <SettingsGroup title="Help"><SettingsRow href="/settings/about" icon={Info} title="About Smart Safar" /></SettingsGroup>

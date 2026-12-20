@@ -18,7 +18,7 @@ const statusTones = {
 };
 
 export function LiveTransitPanel({ buses = [], loading }) {
-  const now = useTelemetryNow();
+  const now = useTelemetryNow(buses);
   if (loading) {
     return (
       <Card treatment="operational" className="flex h-full flex-col p-5 xl:min-h-[460px]">

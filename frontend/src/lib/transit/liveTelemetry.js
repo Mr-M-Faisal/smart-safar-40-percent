@@ -15,9 +15,42 @@ export function mergeTelemetry(bus, update) {
   if (Number.isFinite(before) && Number.isFinite(after) && after < before) return bus;
   const location = Object.hasOwn(update, "latitude") || Object.hasOwn(update, "currentLocation");
   if (location && !Number.isFinite(after) && update.status !== "idle") return bus;
-  return { ...bus, ...update };
+  if (Number.isFinite(after) && after > Date.now() && update.status !== "idle") return bus;
+  const merged = { ...bus, ...update };
+  if (!Object.hasOwn(update, "etaMinutes") &&
+      (after > before || update.status === "idle" || (update.direction && update.direction !== bus?.direction) || Object.hasOwn(update, "nextStop"))) {
+    delete merged.etaMinutes;
+    delete merged.eta;
+  }
+  return merged;
 }
 export function liveEtaLabel(minutes) {
   return typeof minutes !== "number" || !Number.isFinite(minutes) || minutes < 0 || minutes > 120
     ? null : minutes <= 1 ? "Arriving" : Math.round(minutes) + " min";
+}
+
+// The shared tick schedules renders. New fixes can arrive between ticks.
+export function telemetryNow(tick) {
+  return tick ? Date.now() : 0;
+}
+
+export function reconcileBus(current, incoming) {
+  if (!current || !incoming) return incoming;
+  if (incoming.isOfflineCache || incoming.isSaved) return current;
+  if (current.isOfflineCache || current.isSaved) return incoming;
+  if (mergeTelemetry(current, incoming) === current) return current;
+  if (incoming.status === "active" && current.status === "active" &&
+      current.lastLocationUpdate && incoming.lastLocationUpdate === current.lastLocationUpdate &&
+      current.direction === incoming.direction && !Object.hasOwn(incoming, "etaMinutes")) {
+    return { ...current, ...incoming };
+  }
+  return incoming;
+}
+
+export function matchingEta(bus, estimate) {
+  if (!bus || bus.status !== "active" || bus.isOfflineCache || bus.isSaved) return null;
+  const value = Object.hasOwn(bus, "etaMinutes") ? bus : estimate;
+  if (!value || !bus.lastLocationUpdate || value.lastLocationUpdate !== bus.lastLocationUpdate ||
+      (value.direction && bus.direction && value.direction !== bus.direction)) return null;
+  return value;
 }

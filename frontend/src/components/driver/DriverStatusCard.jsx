@@ -1,22 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { BusFront, Clock3, Flag, LocateFixed, MapPin, Navigation, Square, Play, RefreshCw } from "lucide-react";
 import { Button } from "../common/Button";
 import { Card } from "../common/Card";
+import { useTelemetryNow } from "../../hooks/useTelemetryNow";
 import { driverDisplay } from "../../lib/transit/driverDisplay";
 
 export function DriverStatusCard({ minimal = false, compact = false, onRefresh, refreshing, bus, route, eta, errors = {}, direction, directionLabel, shiftActive, shiftBusy, shiftError, shiftMessage, hasRouteAssignment, gpsStatus, onShift, returnBusy, returnError, onReturn, children }) {
-  const [now, setNow] = useState(0);
+  const now = useTelemetryNow([bus, eta]);
   const dialog = useRef(null);
   const requestedShift = useRef(null);
   const shiftButton = useRef(null);
-  useEffect(() => {
-    // Expire old telemetry even when the connection stops delivering updates.
-    const update = () => setNow(Date.now());
-    const initial = window.setTimeout(update, 0);
-    const timer = window.setInterval(update, 1000);
-    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
-  }, []);
   const display = driverDisplay({ bus, eta, shiftActive, gpsStatus, errors, now });
   const busy = Boolean(shiftBusy);
   const { gpsTone } = display;

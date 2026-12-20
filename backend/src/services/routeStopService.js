@@ -18,15 +18,15 @@ function publicRouteStop(assignment) {
 async function getStopsForRoute(routeId, { session } = {}) {
   const query = RouteStop.find({ route: routeId }).sort({ stopOrder: 1, createdAt: 1, _id: 1 }).populate('stop');
   if (session) query.session(session);
-  const assignments = await query;
+  const assignments = await query.lean();
   const result = assignments.map(publicRouteStop).filter(Boolean);
   // Supports unmigrated records and direct legacy writes during a rolling deployment.
   const legacyQuery = Stop.find({ route: routeId }).select('+route +stopOrder');
   if (session) legacyQuery.session(session);
-  const legacy = await legacyQuery.sort({ stopOrder: 1 });
+  const legacy = await legacyQuery.sort({ stopOrder: 1 }).lean();
   const linkedIds = new Set(result.map((stop) => String(stop._id)));
   for (const stop of legacy) {
-    if (!linkedIds.has(String(stop._id))) result.push({ ...stop.toObject(), route: routeId, stopOrder: stop.stopOrder });
+    if (!linkedIds.has(String(stop._id))) result.push({ ...stop, route: routeId, stopOrder: stop.stopOrder });
   }
   return result.sort((left, right) => left.stopOrder - right.stopOrder);
 }

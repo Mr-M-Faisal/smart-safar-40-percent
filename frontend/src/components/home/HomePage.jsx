@@ -1,4 +1,5 @@
 "use client";
+import { hasFreshTelemetry, telemetryNow } from "../../lib/transit/liveTelemetry";
 import { SearchInput } from "../common/SearchInput";
 
 import Image from "next/image";
@@ -58,9 +59,8 @@ export default function HomePage() {
   const routeMap = Object.fromEntries(routes.map((route) => [getRouteId(route), route]));
   const [now, setNow] = useState(0);
   const buses = (busesQuery.data || []).map((bus) => {
-    const updated = new Date(bus.lastLocationUpdate || 0).getTime();
-    const fresh = now > 0 && updated > 0 && updated <= now && now - updated < 30000;
-    return { ...normalizeBus(bus, null, routeMap), isSaved: !online || !connected || busesQuery.isError || busesQuery.isStale || !fresh };
+    const fresh = hasFreshTelemetry(bus, telemetryNow(now));
+    return { ...normalizeBus(bus, null, routeMap), isSaved: !online || !connected || !fresh };
   });
   const transitLoading = routesQuery.loading;
   const transitError = routesQuery.isError && !routesQuery.data;

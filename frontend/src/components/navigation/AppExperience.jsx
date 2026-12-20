@@ -1,4 +1,5 @@
 "use client";
+import { displayName } from "../../lib/accountLabel";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "../common/SmartLink";
@@ -139,7 +140,7 @@ export function AppExperience({ children }) {
   const items = role === "admin" ? admin : role === "driver" ? driver : commuter;
   const mobileItems = role === "admin" ? admin : [...items, { href: "/profile", label: "Account", icon: UserRound }];
   const title = role === "admin" ? "Admin Panel" : role === "driver" ? "Driver Dashboard" : "Smart Safar";
-  const initials = user.name?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SS";
+  const initials = displayName(user)?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SS";
   function logout() { clearPrivateSnapshots(getAccessToken()); clearAccessToken(); setConfirmLogout(false); setAccountOpen(false); router.replace("/"); }
   function navigate(event, href) {
     const [path, hash] = href.split("#");
@@ -165,7 +166,7 @@ export function AppExperience({ children }) {
           <PwaInstallAction className="app-install-action" />
           <div className="app-account" ref={accountRef}>
             <button type="button" className="app-avatar" aria-label="Open profile menu" aria-expanded={accountOpen} onClick={() => { setAccountOpen((open) => !open); }}>{initials}</button>
-            {accountOpen && <div className="app-account-menu" role="menu"><div className="app-account-summary"><strong>{user.name}</strong><span>{user.email}</span></div><Link href="/profile" role="menuitem" onClick={() => setAccountOpen(false)}><UserRound size={17} /> Profile</Link><Link href="/settings" role="menuitem" onClick={() => setAccountOpen(false)}><Settings size={17} /> Settings</Link><button type="button" role="menuitem" onClick={() => { setAccountOpen(false); setConfirmLogout(true); }}><LogOut size={17} /> Log out</button></div>}
+            {accountOpen && <div className="app-account-menu" role="menu"><div className="app-account-summary"><strong>{displayName(user)}</strong><span>{user.email}</span></div><Link href="/profile" role="menuitem" onClick={() => setAccountOpen(false)}><UserRound size={17} /> Profile</Link><Link href="/settings" role="menuitem" onClick={() => setAccountOpen(false)}><Settings size={17} /> Settings</Link><button type="button" role="menuitem" onClick={() => { setAccountOpen(false); setConfirmLogout(true); }}><LogOut size={17} /> Log out</button></div>}
           </div>
         </div>
       </div>

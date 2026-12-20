@@ -26,7 +26,7 @@ import { transitQueries } from "../../lib/query/transitQueries";
 import { CacheStatus, useOnline } from "../common/CacheStatus";
 
 import { stopFields } from "../../lib/transit/format";
-import { hasFreshTelemetry, mergeTelemetry, liveEtaLabel } from "../../lib/transit/liveTelemetry";
+import { hasFreshTelemetry, matchingEta, mergeTelemetry, liveEtaLabel } from "../../lib/transit/liveTelemetry";
 import { useTelemetryNow } from "../../hooks/useTelemetryNow";
 
 function getPosition(bus) {
@@ -56,18 +56,18 @@ function mergeUpdate(bus, update) {
 
 export default function BusDetailsPage({ busId }) {
   const socket = useSocket();
-  const now = useTelemetryNow();
   const liveUpdates = useLiveBuses([]);
   const busQuery = useTransitQuery({ ...transitQueries.bus(busId), refetchOnMount: "always" });
   const metadataQuery = useTransitQuery(transitQueries.busMetadata(busId), false);
   const busData = busQuery.data || metadataQuery.data;
+  const now = useTelemetryNow(busData);
   const referenceId = busData?.route?._id || busData?.route;
   const routeQuery = useTransitQuery(transitQueries.route(referenceId), Boolean(referenceId));
   const stopsQuery = useTransitQuery(transitQueries.stops(referenceId), Boolean(referenceId));
   const etaQuery = useTransitQuery(transitQueries.eta(busId));
   const online = useOnline();
   const connected = useLiveConnection();
-  const eta = online && !etaQuery.isError && !etaQuery.isStale ? etaQuery.data : null;
+  const eta = online ? matchingEta(busData, etaQuery.data) : null;
   const bus = busData ? { ...busData, position: getPosition(busData), eta: getEtaLabel(eta?.etaMinutes), ...stopFields(eta?.nextStop), distanceKm: eta?.distanceKm } : null;
   const route = routeQuery.data;
   const storedStops = stopsQuery.data || [];
@@ -96,8 +96,8 @@ export default function BusDetailsPage({ busId }) {
     if (!bus) return null;
     const update = liveUpdates.find((item) => (item.id || item._id || item.busId)?.toString() === busId.toString());
     const merged = mergeUpdate(bus, update);
-    const current = hasFreshTelemetry(merged, now) ? merged : { ...merged, eta: null, isSaved: true };
-    return !online || !connected || busQuery.isError || busQuery.isStale ? { ...current, eta: null, nextStop: null, position: null } : current;
+    if (online && connected && hasFreshTelemetry(merged, now)) return merged;
+    return { ...merged, eta: null, isSaved: true };
   })();
 
   const direction = getBusDirection(liveBus);

@@ -1,4 +1,5 @@
 "use client";
+import { matchingEta, mergeTelemetry } from "../../lib/transit/liveTelemetry";
 
 
 import Link from "../common/SmartLink";
@@ -57,7 +58,7 @@ function normalizeBus(bus, eta, route) {
     number: bus.busNumber || bus.number || "Transit bus",
     route: route.routeNumber || route.routeCode || route.number || "Route",
     routeName: route.routeName,
-    status: bus.status === "active" ? "Active" : bus.status || "Status unavailable",
+    status: bus.status || "Status unavailable",
     eta: getEtaLabel(eta) || bus.eta || null,
     nextStop,
     position: getPosition(bus),
@@ -65,7 +66,7 @@ function normalizeBus(bus, eta, route) {
 }
 
 function mergeLiveUpdate(bus, update) {
-  if (!update) return bus;
+  if (!update || mergeTelemetry(bus, update) === bus) return bus;
   const position = update.latitude != null && update.longitude != null ? [update.latitude, update.longitude] : getPosition(update) || bus.position;
   const merged = normalizeBus({ ...bus, ...update, currentLocation: update.latitude != null ? { latitude: update.latitude, longitude: update.longitude } : bus.currentLocation }, { etaMinutes: update.etaMinutes, nextStop: update.nextStop }, { routeCode: bus.route, routeName: bus.routeName });
   return { ...merged, position };
@@ -82,7 +83,7 @@ export default function RouteDetailsPage({ routeId }) {
   const connected = useLiveConnection();
   const route = routeQuery.data;
   const stops = stopsQuery.data || [];
-  const buses = route && online && !busesQuery.isError ? (busesQuery.data || []).map((bus, index) => ({ ...normalizeBus(bus, !etaQueries[index]?.isStale ? etaQueries[index]?.data : null, route), isSaved: !connected || busesQuery.isStale })) : [];
+  const buses = route && online ? (busesQuery.data || []).map((bus, index) => ({ ...normalizeBus(bus, matchingEta(bus, etaQueries[index]?.data), route), isSaved: !connected || bus.isSaved || bus.isOfflineCache })) : [];
   const [selectedStop, setSelectedStop] = useState(null);
   const loading = routeQuery.loading;
   const error = routeQuery.error?.response?.status === 404 ? "not-found" : !route && routeQuery.isError ? (!online ? "offline" : "error") : null;
@@ -90,7 +91,7 @@ export default function RouteDetailsPage({ routeId }) {
 
   const displayedBuses = (() => {
     const updatesById = new Map(liveUpdates.map((update) => [getId(update), update]));
-    return buses.map((bus) => mergeLiveUpdate(bus, updatesById.get(bus.id))).filter((bus) => bus.status === "Active");
+    return buses.map((bus) => mergeLiveUpdate(bus, updatesById.get(bus.id))).filter((bus) => bus.status === "active");
   })();
 
   const stopPositions = stops.filter((stop) => stop.latitude != null && stop.longitude != null).map((stop) => [stop.latitude, stop.longitude]);

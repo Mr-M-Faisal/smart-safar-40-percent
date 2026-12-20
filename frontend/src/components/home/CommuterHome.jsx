@@ -1,4 +1,5 @@
 "use client";
+import { hasFreshTelemetry, matchingEta, mergeTelemetry, telemetryNow } from "../../lib/transit/liveTelemetry";
 
 import Link from "../common/SmartLink";
 import { SectionSkeleton } from "../common/SectionSkeleton";
@@ -27,13 +28,13 @@ export default function CommuterHome() {
   const online = useOnline();
   const connected = useLiveConnection();
   const etaQueries = useTransitQueries((busesQuery.data || []).filter((bus) => bus.status === "active").map((bus) => transitQueries.eta(bus._id)));
-  const etas = Object.fromEntries((busesQuery.data || []).filter((bus) => bus.status === "active").map((bus, index) => [bus._id, online && connected && !etaQueries[index]?.isStale && !etaQueries[index]?.isError ? etaQueries[index]?.data : null]));
+  const etas = Object.fromEntries((busesQuery.data || []).filter((bus) => bus.status === "active").map((bus, index) => [bus._id, online && connected ? matchingEta(bus, etaQueries[index]?.data) : null]));
   const [now, setNow] = useState(0);
 
-  const data = { etas, routes: routesQuery.data || [], buses: busesQuery.data || [], loading: routesQuery.loading, error: busesQuery.isError };
+  const data = { etas, routes: routesQuery.data || [], buses: busesQuery.data || [], loading: routesQuery.loading, error: busesQuery.isError && !busesQuery.data };
   const buses = data.buses.map((bus) => {
     const update = liveUpdates.find((item) => String(item.id || item._id || item.busId) === String(bus._id));
-    return update ? { ...bus, ...update, status: update.status || bus.status } : bus;
+    return mergeTelemetry(bus, update);
   });
   useEffect(() => {
     let timer;
@@ -52,8 +53,7 @@ export default function CommuterHome() {
   }, [busesQuery.data, liveUpdates]);
 
   function hasCurrentTelemetry(bus) {
-    const updated = new Date(bus.lastLocationUpdate || 0).getTime();
-    return online && connected && !busesQuery.isError && !busesQuery.isStale && now > 0 && updated > 0 && updated <= now && now - updated < 30000;
+    return online && connected && hasFreshTelemetry(bus, telemetryNow(now));
   }
 
   const operatingBuses = buses.filter((bus) => bus.status === "active");

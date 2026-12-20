@@ -20,7 +20,7 @@ export function useLiveBuses(initialBuses = []) {
         gpsMark(update._gpsTrace?.id, "react_state_evaluated");
         const id = update.id || update._id || update.busId;
         const existing = current.findIndex((bus) => (bus.id || bus._id || bus.busId) === id);
-        if (existing < 0) return [...current, update];
+        if (existing < 0) return mergeTelemetry(null, update) ? [...current, update] : current;
         return current.map((bus, index) => {
           if (index !== existing) return bus;
           const merged = mergeTelemetry(bus, update);

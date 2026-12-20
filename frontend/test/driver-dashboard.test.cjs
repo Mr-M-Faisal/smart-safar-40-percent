@@ -7,6 +7,7 @@ function loadCard(props){
  const code=babel.transformSync(source("components/driver/DriverStatusCard.jsx"),{filename:"DriverStatusCard.jsx",presets:[[require.resolve("next/babel"),{"preset-react":{runtime:"classic"}}]],babelrc:false,configFile:false}).code;
  const exports={};const context={exports,React:react,require:name=>{
   if(name==="react")return react;
+  if(name.includes("useTelemetryNow"))return {useTelemetryNow:()=>1792411200000};
   if(name.includes("driverDisplay"))return {driverDisplay:()=>({gps:"GPS On",arrival:"4 min",currentLocation:"Reported stop",nextStop:"Next stop"})};
   if(name.includes("SmartLink"))return {default:"Link",__esModule:true};
   if(name.includes("/Button"))return {Button:"Button"};

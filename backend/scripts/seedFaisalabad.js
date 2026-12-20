@@ -101,7 +101,10 @@ function validateGeometry(entry, index) {
   }
 }
 
-function makePlan(entries, includeCommuters = false) {
+// Original corridor and fleet slots are permanent identity keys, including active assignments.
+const fleet = new Map([[1, 2], [2, 5], [3, 7], [5, 13], [6, 16]]);
+
+function makePlan(entries) {
   const models = new Map([[Route, []], [Stop, []], [RouteStop, []], [User, []], [Bus, []]]);
   const stops = new Map();
   const add = (model, key, data, unique) => {
@@ -113,40 +116,36 @@ function makePlan(entries, includeCommuters = false) {
     const i = entry.index - 1;
     assert(Number.isInteger(i) && corridors[i], "Invalid corridor index");
     validateGeometry(entry, i);
-    const routeNumber = 'FSD-DEMO-' + number(i + 1);
-    const route = add(Route, routeNumber, {
-      routeNumber, routeName: `${entry.start} to ${entry.end} (Demo)`,
+    const routeNumber = 'FSD-' + number(entry.index);
+    const routeKey = 'FSD-DEMO-' + number(entry.index);
+    const route = add(Route, routeKey, {
+      routeNumber, routeName: `${entry.start} to ${entry.end}`,
       startPoint: entry.start, endPoint: entry.end,
-      description: `Demonstration corridor. Estimated driving distance ${entry.outbound.distanceKm.toFixed(1)} km and ${Math.round(entry.outbound.durationMinutes)} min outbound. Road data © OpenStreetMap contributors.`,
+      description: `Estimated driving distance ${entry.outbound.distanceKm.toFixed(1)} km and ${Math.round(entry.outbound.durationMinutes)} min outbound. Road data © OpenStreetMap contributors.`,
       geometry: { outbound: entry.outbound.points, return: entry.return.points },
       geometryStatus: 'ready',
-    }, { $or: [{ routeNumber }, { routeName: `${entry.start} to ${entry.end} (Demo)` }] });
+    }, { $or: [{ routeNumber }, { routeName: `${entry.start} to ${entry.end}` }] });
     models.get(Route).at(-1).geography = entry;
     entry.stops.forEach((stop, j) => {
       const [latitude, longitude] = stop.point;
-      const data = { stopName: stop.name, latitude, longitude };
+      const original = { stopName: stop.name, latitude, longitude };
+      const data = { ...original, stopName: stop.name.replace(/\bDemo\s+/gi, '') };
       const identityKey = stopIdentity(data);
       if (!stops.has(identityKey)) {
-        stops.set(identityKey, add(Stop, identityKey, { ...data, identityKey }, { identityKey }));
+        stops.set(identityKey, add(Stop, stopIdentity(original), { ...data, identityKey }, { identityKey }));
       }
       add(RouteStop, `${route}:${j + 1}`, { route, stop: stops.get(identityKey), stopOrder: j + 1 },
         { route, $or: [{ stopOrder: j + 1 }, { stop: stops.get(identityKey) }] });
     });
-    for (let j = 0; j < 3; j++) {
-      const n = i * 3 + j;
-      const busNumber = 'FSD-BUS-' + number(n + 1, 3);
-      const email = `driver${number(n + 1)}@example.com`;
-      const driver = add(User, email, {
-        name: driverNames[n], email, role: 'driver',
-        phone: `TEST-DRIVER-${number(n + 1)}`, assignedBus: id('Bus', busNumber),
-      }, { email });
-      add(Bus, busNumber, { busNumber, route, driver, status: 'idle' }, { busNumber });
-    }
+    const n = fleet.get(entry.index) - 1;
+    const busNumber = 'FSD-BUS-' + number(n + 1, 3);
+    const email = `driver${number(n + 1)}@example.com`;
+    const driver = add(User, email, {
+      name: driverNames[n], email, role: 'driver',
+      phone: `TEST-DRIVER-${number(n + 1)}`, assignedBus: id('Bus', busNumber),
+    }, { email });
+    add(Bus, busNumber, { busNumber, route, driver, status: 'idle' }, { busNumber });
   });
-  for (let i = 1; includeCommuters && i <= 10; i++) {
-    const email = `safar.commuter${number(i)}@example.com`;
-    add(User, email, { name: `Demo Commuter ${number(i)}`, email, role: 'commuter' }, { email });
-  }
 
   return models;
 }
@@ -205,18 +204,19 @@ let applyLock;
 async function main() {
   const requestedMode = process.argv[2] || 'dry';
   if (!['inspect', 'validate', 'dry', 'apply', 'verify', 'execute'].includes(requestedMode)) throw new Error('Expected inspect, validate, dry, apply, verify or execute.');
-  const entries = await readJson(geographyFile, []);
+  const entries = (await readJson(geographyFile, [])).filter(entry => fleet.has(entry.index));
+  assert.equal(entries.length, fleet.size, 'Incomplete five-route geography cache');
   assert(Array.isArray(entries) && entries.length > 0, 'No verified corridors in the local cache');
   assert.equal(new Set(entries.map(entry => entry.index)).size, entries.length, 'Duplicate corridor IDs in cache');
   if (requestedMode === 'validate') {
     const counts = {};
-    for (const [model, rows] of makePlan(entries, true)) {
+    for (const [model, rows] of makePlan(entries)) {
       for (const { item } of rows) {
         await new model(model === User ? { ...item, password: 'validation-placeholder' } : item).validate();
       }
       counts[model.modelName] = rows.length;
     }
-    console.log(JSON.stringify({ validated: counts, incomplete: corridors.map((_, i) => i + 1).filter(i => !entries.some(entry => entry.index === i)) }));
+    console.log(JSON.stringify({ validated: counts, incomplete: [...fleet.keys()].filter(i => !entries.some(entry => entry.index === i)) }));
     return;
   }
   const { uri, dbName } = target();
@@ -255,7 +255,7 @@ async function main() {
   const routeEntries = entries.filter(entry => !selected.size || selected.has(entry.index));
   assert(routeEntries.length, 'No verified corridors match the selected IDs');
   const jobs = routeEntries.map(entry => ({ label: entry.index, entries: [entry] }));
-  if (!selected.size) jobs.push({ label: 'commuters', entries: [] });
+  assert.equal(routeEntries.length, selected.size || fleet.size, 'Unknown fleet corridor');
 
   const failed = new Set();
   const modes = requestedMode === 'execute' ? ['dry', 'apply', 'verify'] : [requestedMode];
@@ -263,14 +263,18 @@ async function main() {
     for (const job of jobs) {
       if (failed.has(job.label)) continue;
       try {
-        const models = makePlan(job.entries, job.label === 'commuters');
+        const models = makePlan(job.entries);
         const plan = await inspectPlan(models, null);
         if (mode === 'verify') {
           assert.equal(plan.missing.length, 0, 'Some seed records are missing');
-          const buses = models.get(Bus).map(({ item }) => item._id);
-          assert.equal(await Shift.countDocuments({ bus: { $in: buses }, status: 'active' }), 0, 'A demo bus has an active shift');
-          assert.equal(await Bus.countDocuments({ _id: { $in: buses }, status: 'idle', lastLocationUpdate: null }), buses.length,
-            'Demo buses are expected to be idle without GPS fixes');
+          // An existing assigned bus may already be in service.
+          for (const { item } of models.get(Bus)) {
+            const active = await Shift.findOne({ bus: item._id, status: 'active' }).lean();
+            if (active) {
+              assert.equal(String(active.driver), item.driver);
+              assert.equal(String(active.route), item.route);
+            }
+          }
           for (const { item } of models.get(User)) {
             assert.equal(typeof credentials[item.email], 'string', 'Missing local fixture credential');
             assert(await (await User.findById(item._id)).matchPassword(credentials[item.email]), 'Fixture credential does not match');

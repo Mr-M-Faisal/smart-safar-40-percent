@@ -76,9 +76,16 @@ function Dashboard({ profile }) {
     socket.on("connect", markLive);
     socket.on("disconnect", markOffline);
     socket.on("connect_error", markOffline);
+    // The shared socket can connect between rendering and listener registration.
+    if (socket.connected) markLive();
+    window.addEventListener("offline", markOffline);
+    const online = () => { if (socket.connected) markLive(); };
+    window.addEventListener("online", online);
 
     return () => {
       clearTimeout(timer);
+      window.removeEventListener("offline", markOffline);
+      window.removeEventListener("online", online);
       socket.off("shiftsChanged", reconcile);
       document.removeEventListener("visibilitychange", resume);
       socket.off("connect", markLive);
@@ -96,7 +103,8 @@ function Dashboard({ profile }) {
 
   // Merge live socket telemetry into buses state
   const liveBuses = useMemo(() => {
-    return buses.map((bus) => {
+    return buses.map((item) => {
+      const bus = connection === "live" ? item : { ...item, isSaved: true };
       const update = liveUpdates.find(
         (item) => (item.id || item._id || item.busId)?.toString() === bus._id?.toString()
       );
@@ -116,7 +124,7 @@ function Dashboard({ profile }) {
         status: update.status || bus.status,
       };
     });
-  }, [buses, liveUpdates]);
+  }, [buses, liveUpdates, connection]);
 
   const refreshing = Object.values(sections).some((section) => section.status === 'loading');
   function handleLogout() { clearAccessToken(); router.replace('/login?redirect=/admin/dashboard'); }

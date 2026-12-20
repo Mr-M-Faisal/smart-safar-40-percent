@@ -58,7 +58,7 @@ const calculateNextStopAndETA = async (bus, { session, advance = true, previous 
     return { direction, currentStop: stopSummary(currentStop), nextStop: stopSummary(nextStop), distanceKm: null, etaMinutes: null, terminalReached: false };
   }
 
-  const route = await Route.findById(bus.route).select('geometry').session(session || null);
+  const route = await Route.findById(bus.route).select('geometry.' + direction).session(session || null).lean();
   const polyline = route?.geometry?.[direction] || [];
   if (advance && previous) {
     bus.currentStopIndex = passedTargets(polyline, stops, bus.currentStopIndex, previous, {
@@ -224,7 +224,7 @@ const getBusETA = async (req, res) => {
     }
 
     const result = await calculateNextStopAndETA(bus, { advance: false });
-    res.status(200).json(result);
+    res.status(200).json({ ...result, lastLocationUpdate: bus.lastLocationUpdate });
   } catch {
     res.status(500).json({ message: 'Server error calculating ETA' });
   }
@@ -245,7 +245,7 @@ const updateBusLocation = async (req, res) => {
     trace?.mark("validation_complete");
     const { bus, etaInfo } = await measured("transaction_total", () => runInTransaction(async (session) => {
       trace?.attempt();
-      const driver = await measured('driver_query', () => User.findOne({ _id: req.user._id, role: 'driver' }).select('assignedBus').session(session));
+      const driver = await measured('driver_query', () => User.findOne({ _id: req.user._id, role: 'driver' }).select('assignedBus').session(session).lean());
       const bus = await measured('bus_query', () => Bus.findById(req.params.id).session(session));
       if (!bus) throw new ApiError(404, 'Bus not found');
       if (!driver || !sameId(driver.assignedBus, bus._id) || !sameId(bus.driver, driver._id)) {
